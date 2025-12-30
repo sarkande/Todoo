@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odoo Test Runner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .log-line { font-family: monospace; font-size: 11px; line-height: 1.4; }
+        .log-line.error { color: #ef4444; }
+        .log-line.success { color: #22c55e; }
+        .log-line.warning { color: #f59e0b; }
+        #logs-container { max-height: 300px; overflow-y: auto; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .module-card:hover { transform: translateY(-2px); }
+        .error-box { font-family: monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+        .test-tree { max-height: 60vh; overflow-y: auto; }
+        .sticky-summary { position: sticky; top: 0; z-index: 10; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-6 max-w-7xl">
+        <!-- Header -->
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold text-white flex items-center gap-3">
+                <span class="text-3xl">🧪</span>
+                Odoo Test Runner
+            </h1>
+        </header>
+
+        <!-- Page 1: Container Selection -->
+        <div id="page-containers" class="fade-in">
+            <div class="bg-gray-800 rounded-lg p-6 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold">Select a Docker Container</h2>
+                    <button onclick="loadContainers()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg transition">
+                        Refresh
+                    </button>
+                </div>
+                <div id="containers-list" class="space-y-2">
+                    <div class="text-gray-400 text-center py-8">Loading containers...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Page 2: Test Dashboard -->
+        <div id="page-dashboard" class="hidden fade-in">
+            <!-- Back button and container info -->
+            <div class="flex items-center gap-4 mb-4">
+                <button onclick="goBack()" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg transition flex items-center gap-2 text-sm">
+                    <span>←</span> Back
+                </button>
+                <div class="flex-1">
+                    <span class="text-gray-400 text-sm">Container:</span>
+                    <span id="current-container-name" class="font-mono text-green-400 ml-2"></span>
+                </div>
+                <div id="run-status" class="hidden px-3 py-1 rounded-full text-sm font-medium"></div>
+            </div>
+
+            <!-- Two Column Layout -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <!-- Left Column: Modules & Config -->
+                <div class="lg:col-span-1 space-y-4">
+                    <!-- Available Modules -->
+                    <div class="bg-gray-800 rounded-lg p-4 shadow-xl">
+                        <div class="flex justify-between items-center mb-3">
+                            <h2 class="text-lg font-semibold">Test Modules</h2>
+                            <div class="flex gap-1">
+                                <button onclick="selectAllModules()" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs transition">All</button>
+                                <button onclick="deselectAllModules()" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs transition">None</button>
+                                <button onclick="loadModules()" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 rounded text-xs transition">↻</button>
+                            </div>
+                        </div>
+                        <div id="modules-list" class="space-y-2 max-h-48 overflow-y-auto">
+                            <div class="text-gray-400 text-center py-4 text-sm">Loading...</div>
+                        </div>
+                        <div id="selected-modules-info" class="mt-2 text-xs text-gray-400 hidden">
+                            Selected: <span id="selected-count" class="text-blue-400 font-semibold">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Test Configuration -->
+                    <div class="bg-gray-800 rounded-lg p-4 shadow-xl">
+                        <h2 class="text-lg font-semibold mb-3">Configuration</h2>
+                        <form id="test-form" class="space-y-3">
+                            <div>
+                                <label class="block text-xs text-gray-400 mb-1">Test Tags</label>
+                                <input type="text" id="test-tags" placeholder="/Module" required
+                                    class="w-full px-3 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-sm">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs text-gray-400 mb-1">DB Name</label>
+                                    <input type="text" id="db-name" value="odoo"
+                                        class="w-full px-3 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-400 mb-1">DB Host</label>
+                                    <input type="text" id="db-host" value="db"
+                                        class="w-full px-3 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-sm">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs text-gray-400 mb-1">DB Password</label>
+                                    <input type="password" id="db-password" value="odoo"
+                                        class="w-full px-3 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-400 mb-1">HTTP Port</label>
+                                    <input type="number" id="http-port" value="8070"
+                                        class="w-full px-3 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-sm">
+                                </div>
+                            </div>
+                            <button type="submit" id="run-btn"
+                                class="w-full px-4 py-2.5 bg-green-600 hover:bg-green-700 rounded-lg font-semibold transition flex items-center justify-center gap-2">
+                                <span>▶</span> Run Tests
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Export Buttons -->
+                    <div id="export-buttons" class="hidden bg-gray-800 rounded-lg p-4 shadow-xl">
+                        <h2 class="text-lg font-semibold mb-3">Export Results</h2>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="exportResults('json')" class="px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded transition text-sm">JSON</button>
+                            <button onclick="exportResults('csv')" class="px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded transition text-sm">CSV</button>
+                            <button onclick="exportResults('html')" class="px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded transition text-sm">HTML</button>
+                            <button onclick="exportResults('pdf')" class="px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded transition text-sm">PDF</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Results -->
+                <div class="lg:col-span-2 space-y-4">
+                    <!-- Results Summary - Sticky & Clickable Filters -->
+                    <div id="results-summary" class="hidden sticky-summary">
+                        <div class="bg-gray-800 rounded-lg p-4 shadow-xl">
+                            <div class="grid grid-cols-4 gap-3 text-center">
+                                <div onclick="filterTests('all')" class="filter-card bg-gray-700 rounded-lg p-3 cursor-pointer hover:bg-gray-600 transition ring-2 ring-transparent" data-filter="all">
+                                    <div id="total-count" class="text-2xl font-bold">0</div>
+                                    <div class="text-gray-400 text-xs">Total</div>
+                                </div>
+                                <div onclick="filterTests('passed')" class="filter-card bg-gray-700 rounded-lg p-3 cursor-pointer hover:bg-gray-600 transition ring-2 ring-transparent" data-filter="passed">
+                                    <div id="passed-count" class="text-2xl font-bold text-green-500">0</div>
+                                    <div class="text-gray-400 text-xs">Passed</div>
+                                </div>
+                                <div onclick="filterTests('failed')" class="filter-card bg-gray-700 rounded-lg p-3 cursor-pointer hover:bg-gray-600 transition ring-2 ring-transparent" data-filter="failed">
+                                    <div id="failed-count" class="text-2xl font-bold text-red-500">0</div>
+                                    <div class="text-gray-400 text-xs">Failed</div>
+                                </div>
+                                <div onclick="filterTests('error')" class="filter-card bg-gray-700 rounded-lg p-3 cursor-pointer hover:bg-gray-600 transition ring-2 ring-transparent" data-filter="error">
+                                    <div id="error-count" class="text-2xl font-bold text-orange-500">0</div>
+                                    <div class="text-gray-400 text-xs">Errors</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Test Results Tree -->
+                    <div id="results-tree-container" class="hidden bg-gray-800 rounded-lg shadow-xl overflow-hidden">
+                        <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+                            <h2 class="text-lg font-semibold">Test Results</h2>
+                            <div class="flex gap-2">
+                                <button onclick="expandAllModules()" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">Expand All</button>
+                                <button onclick="collapseAllModules()" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">Collapse All</button>
+                            </div>
+                        </div>
+                        <div id="results-tree" class="test-tree p-4 space-y-2">
+                            <!-- Tree content will be inserted here -->
+                        </div>
+                    </div>
+
+                    <!-- Logs (Collapsible) -->
+                    <div class="bg-gray-800 rounded-lg shadow-xl overflow-hidden">
+                        <button onclick="toggleLogs()" class="w-full p-3 border-b border-gray-700 flex justify-between items-center hover:bg-gray-750 transition">
+                            <h2 class="text-sm font-semibold flex items-center gap-2">
+                                <span id="logs-chevron">▶</span> Console Logs
+                                <span id="logs-count" class="text-xs text-gray-500">(0 lines)</span>
+                            </h2>
+                        </button>
+                        <div id="logs-wrapper" class="hidden">
+                            <div id="logs-container" class="bg-gray-900 p-3">
+                                <div class="text-gray-500 text-center text-sm">Logs will appear here...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentContainer = null;
+        let ws = null;
+        let availableModules = [];
+        let testResults = {};  // Grouped by module
+        let logsExpanded = false;
+        let currentFilter = 'all';
+        let logCount = 0;
+
+        document.addEventListener('DOMContentLoaded', loadContainers);
+
+        async function loadContainers() {
+            const list = document.getElementById('containers-list');
+            list.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">Loading...</div>';
+
+            try {
+                const res = await fetch('/api/containers');
+                const containers = await res.json();
+
+                if (containers.length === 0) {
+                    list.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">No running containers</div>';
+                    return;
+                }
+
+                list.innerHTML = containers.map(c => `
+                    <div onclick="selectContainer('${c.id}', '${c.name}')"
+                         class="p-3 bg-gray-700 hover:bg-gray-600 rounded-lg cursor-pointer transition">
+                        <div class="font-medium text-white text-sm">${c.name}</div>
+                        <div class="text-xs text-gray-400">${c.image}</div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                list.innerHTML = `<div class="text-red-400 text-center py-4 text-sm">Error: ${e.message}</div>`;
+            }
+        }
+
+        async function selectContainer(id, name) {
+            try {
+                await fetch('/api/select-container', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ container_id: id })
+                });
+                currentContainer = { id, name };
+                document.getElementById('current-container-name').textContent = name;
+                showPage('dashboard');
+                loadModules();
+            } catch (e) {
+                alert('Error: ' + e.message);
+            }
+        }
+
+        async function loadModules() {
+            const list = document.getElementById('modules-list');
+            list.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">Scanning /mnt/extra-addons...</div>';
+            document.getElementById('selected-modules-info').classList.add('hidden');
+
+            try {
+                const res = await fetch('/api/modules');
+                const data = await res.json();
+                availableModules = data.modules;
+
+                if (availableModules.length === 0) {
+                    list.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">No test modules found</div>';
+                    return;
+                }
+
+                list.innerHTML = availableModules.map(m => `
+                    <label class="flex items-center gap-2 p-2 bg-gray-700 hover:bg-gray-600 rounded cursor-pointer transition">
+                        <input type="checkbox" value="${m.name}" class="module-checkbox w-4 h-4 rounded bg-gray-600 border-gray-500 text-blue-500">
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-medium truncate">${m.name}</div>
+                            <div class="text-xs text-gray-400">${m.test_count} test file(s)</div>
+                        </div>
+                    </label>
+                `).join('');
+
+                document.querySelectorAll('.module-checkbox').forEach(cb => {
+                    cb.addEventListener('change', updateTestTags);
+                });
+
+                document.getElementById('selected-modules-info').classList.remove('hidden');
+                updateTestTags();
+            } catch (e) {
+                list.innerHTML = `<div class="text-red-400 text-center py-4 text-sm">Error: ${e.message}</div>`;
+            }
+        }
+
+        function getSelectedModules() {
+            return Array.from(document.querySelectorAll('.module-checkbox:checked')).map(cb => cb.value);
+        }
+
+        function updateTestTags() {
+            const selected = getSelectedModules();
+            document.getElementById('selected-count').textContent = selected.length;
+            document.getElementById('test-tags').value = selected.length > 0 ? selected.map(m => `/${m}`).join(',') : '';
+        }
+
+        function selectAllModules() {
+            document.querySelectorAll('.module-checkbox').forEach(cb => cb.checked = true);
+            updateTestTags();
+        }
+
+        function deselectAllModules() {
+            document.querySelectorAll('.module-checkbox').forEach(cb => cb.checked = false);
+            updateTestTags();
+        }
+
+        function goBack() {
+            fetch('/api/current-container', { method: 'DELETE' });
+            currentContainer = null;
+            showPage('containers');
+            resetDashboard();
+        }
+
+        function showPage(page) {
+            document.getElementById('page-containers').classList.toggle('hidden', page !== 'containers');
+            document.getElementById('page-dashboard').classList.toggle('hidden', page !== 'dashboard');
+        }
+
+        function resetDashboard() {
+            testResults = {};
+            logCount = 0;
+            document.getElementById('logs-container').innerHTML = '<div class="text-gray-500 text-center text-sm">Logs will appear here...</div>';
+            document.getElementById('results-summary').classList.add('hidden');
+            document.getElementById('export-buttons').classList.add('hidden');
+            document.getElementById('results-tree-container').classList.add('hidden');
+            document.getElementById('results-tree').innerHTML = '';
+            document.getElementById('run-status').classList.add('hidden');
+            document.getElementById('logs-count').textContent = '(0 lines)';
+        }
+
+        function toggleLogs() {
+            logsExpanded = !logsExpanded;
+            document.getElementById('logs-wrapper').classList.toggle('hidden', !logsExpanded);
+            document.getElementById('logs-chevron').textContent = logsExpanded ? '▼' : '▶';
+        }
+
+        document.getElementById('test-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            runTests();
+        });
+
+        function runTests() {
+            const params = {
+                test_tags: document.getElementById('test-tags').value,
+                db_name: document.getElementById('db-name').value,
+                db_host: document.getElementById('db-host').value,
+                db_password: document.getElementById('db-password').value,
+                http_port: parseInt(document.getElementById('http-port').value)
+            };
+
+            // Reset
+            testResults = {};
+            logCount = 0;
+            document.getElementById('logs-container').innerHTML = '';
+            document.getElementById('results-tree').innerHTML = '';
+            document.getElementById('results-summary').classList.remove('hidden');
+            document.getElementById('results-tree-container').classList.remove('hidden');
+            document.getElementById('export-buttons').classList.add('hidden');
+            updateCounts(0, 0, 0, 0);
+
+            const status = document.getElementById('run-status');
+            status.textContent = 'Running...';
+            status.className = 'px-3 py-1 rounded-full text-sm font-medium bg-yellow-600';
+            status.classList.remove('hidden');
+
+            document.getElementById('run-btn').disabled = true;
+            document.getElementById('run-btn').classList.add('opacity-50');
+
+            const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws/run-tests`);
+
+            ws.onopen = () => ws.send(JSON.stringify(params));
+            ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
+            ws.onclose = () => {
+                document.getElementById('run-btn').disabled = false;
+                document.getElementById('run-btn').classList.remove('opacity-50');
+            };
+            ws.onerror = () => {
+                addLog('[WebSocket Error]', 'error');
+                status.textContent = 'Error';
+                status.className = 'px-3 py-1 rounded-full text-sm font-medium bg-red-600';
+            };
+        }
+
+        function handleMessage(data) {
+            switch (data.type) {
+                case 'log':
+                    addLog(data.line);
+                    break;
+                case 'test_result':
+                    addTestResult(data.result);
+                    break;
+                case 'complete':
+                    const status = document.getElementById('run-status');
+                    status.textContent = data.status === 'passed' ? 'Passed' : 'Failed';
+                    status.className = `px-3 py-1 rounded-full text-sm font-medium ${data.status === 'passed' ? 'bg-green-600' : 'bg-red-600'}`;
+                    updateCounts(data.summary.total, data.summary.passed, data.summary.failed, data.summary.errors);
+                    document.getElementById('export-buttons').classList.remove('hidden');
+                    break;
+                case 'error':
+                    addLog(`[Error] ${data.message}`, 'error');
+                    break;
+            }
+        }
+
+        function addLog(line, type = null) {
+            const container = document.getElementById('logs-container');
+            if (container.querySelector('.text-gray-500')) container.innerHTML = '';
+
+            logCount++;
+            document.getElementById('logs-count').textContent = `(${logCount} lines)`;
+
+            const div = document.createElement('div');
+            div.className = 'log-line';
+
+            if (!type) {
+                if (line.includes('ERROR') || line.includes('FAIL') || line.includes('Traceback')) type = 'error';
+                else if (line.includes('PASS') || line.includes(' ok') || line.includes('Starting')) type = 'success';
+                else if (line.includes('WARNING')) type = 'warning';
+            }
+
+            if (type) div.classList.add(type);
+            div.textContent = line;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function addTestResult(result) {
+            const module = result.module || 'Unknown';
+            if (!testResults[module]) {
+                testResults[module] = [];
+            }
+            testResults[module].push(result);
+            renderTestTree();
+            updateCountsFromResults();
+        }
+
+        function renderTestTree() {
+            const container = document.getElementById('results-tree');
+            container.innerHTML = '';
+
+            const modules = Object.keys(testResults).sort();
+
+            modules.forEach(moduleName => {
+                const tests = testResults[moduleName];
+                const passed = tests.filter(t => t.status === 'passed').length;
+                const failed = tests.filter(t => t.status === 'failed').length;
+                const errors = tests.filter(t => t.status === 'error').length;
+                const total = tests.length;
+
+                // Filter tests based on current filter
+                let filteredTests = tests;
+                if (currentFilter === 'passed') {
+                    filteredTests = tests.filter(t => t.status === 'passed');
+                } else if (currentFilter === 'failed') {
+                    filteredTests = tests.filter(t => t.status === 'failed');
+                } else if (currentFilter === 'error') {
+                    filteredTests = tests.filter(t => t.status === 'error');
+                }
+
+                if (currentFilter !== 'all' && filteredTests.length === 0) return;
+
+                const moduleStatus = (failed > 0 || errors > 0) ? 'has-failures' : 'all-passed';
+                const statusColor = moduleStatus === 'has-failures' ? 'border-red-500' : 'border-green-500';
+
+                const moduleHtml = `
+                    <div class="module-block border-l-4 ${statusColor} bg-gray-750 rounded-r" data-module="${moduleName}">
+                        <div class="module-header p-3 cursor-pointer hover:bg-gray-700 transition flex items-center justify-between" onclick="toggleModule('${moduleName}')">
+                            <div class="flex items-center gap-3">
+                                <span class="module-chevron text-gray-400">▼</span>
+                                <span class="font-semibold">${moduleName}</span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm">
+                                <span class="text-green-400">${passed} ✓</span>
+                                ${failed > 0 ? `<span class="text-red-400">${failed} ✗</span>` : ''}
+                                ${errors > 0 ? `<span class="text-orange-400">${errors} ⚠</span>` : ''}
+                                <span class="text-gray-500">(${total})</span>
+                            </div>
+                        </div>
+                        <div class="module-tests pl-6 pr-3 pb-3 space-y-2">
+                            ${filteredTests.map(test => renderTest(test)).join('')}
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', moduleHtml);
+            });
+        }
+
+        function renderTest(test) {
+            const statusConfig = {
+                passed: { icon: '✓', bg: 'bg-green-900/30', border: 'border-green-700', text: 'text-green-400' },
+                failed: { icon: '✗', bg: 'bg-red-900/30', border: 'border-red-700', text: 'text-red-400' },
+                error: { icon: '⚠', bg: 'bg-orange-900/30', border: 'border-orange-700', text: 'text-orange-400' }
+            };
+            const cfg = statusConfig[test.status] || statusConfig.passed;
+
+            const errorHtml = test.error_message ? `
+                <div class="mt-2 p-2 bg-gray-900 rounded border border-gray-700">
+                    <div class="error-box text-red-400">${escapeHtml(test.error_message)}</div>
+                </div>
+            ` : '';
+
+            const timestampHtml = test.timestamp ? `
+                <span class="text-gray-500 text-xs ml-auto">${test.timestamp}</span>
+            ` : '';
+
+            return `
+                <div class="test-item ${cfg.bg} border ${cfg.border} rounded p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="${cfg.text} font-bold">${cfg.icon}</span>
+                                <span class="font-mono text-sm">${test.test_class}.${test.test_method}</span>
+                                ${timestampHtml}
+                            </div>
+                            ${errorHtml}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function toggleModule(moduleName) {
+            const block = document.querySelector(`[data-module="${moduleName}"]`);
+            const tests = block.querySelector('.module-tests');
+            const chevron = block.querySelector('.module-chevron');
+            const isHidden = tests.classList.toggle('hidden');
+            chevron.textContent = isHidden ? '▶' : '▼';
+        }
+
+        function expandAllModules() {
+            document.querySelectorAll('.module-tests').forEach(el => el.classList.remove('hidden'));
+            document.querySelectorAll('.module-chevron').forEach(el => el.textContent = '▼');
+        }
+
+        function collapseAllModules() {
+            document.querySelectorAll('.module-tests').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.module-chevron').forEach(el => el.textContent = '▶');
+        }
+
+        function filterTests(filter) {
+            currentFilter = filter;
+            // Update filter cards styling
+            document.querySelectorAll('.filter-card').forEach(card => {
+                const isActive = card.dataset.filter === filter;
+                card.classList.toggle('ring-blue-500', isActive);
+                card.classList.toggle('ring-transparent', !isActive);
+                card.classList.toggle('bg-gray-600', isActive);
+                card.classList.toggle('bg-gray-700', !isActive);
+            });
+            renderTestTree();
+        }
+
+        function updateCountsFromResults() {
+            let total = 0, passed = 0, failed = 0, errors = 0;
+            Object.values(testResults).forEach(tests => {
+                tests.forEach(t => {
+                    total++;
+                    if (t.status === 'passed') passed++;
+                    else if (t.status === 'failed') failed++;
+                    else if (t.status === 'error') errors++;
+                });
+            });
+            updateCounts(total, passed, failed, errors);
+        }
+
+        function updateCounts(total, passed, failed, errors) {
+            document.getElementById('total-count').textContent = total;
+            document.getElementById('passed-count').textContent = passed;
+            document.getElementById('failed-count').textContent = failed;
+            document.getElementById('error-count').textContent = errors;
+        }
+
+        function exportResults(format) {
+            window.open(`/api/export/${format}`, '_blank');
+        }
+    </script>
+</body>
+</html>

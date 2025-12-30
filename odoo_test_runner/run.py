@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""
+Odoo Test Runner - Entry Point
+
+Usage:
+    python run.py                               # Start web server
+    python run.py --host 0.0.0.0 --port 8080    # Custom host/port
+    python run.py --cli --container X --test-tags /Module  # CLI mode
+"""
+
+import argparse
+import sys
+import asyncio
+
+
+def run_server(host: str, port: int):
+    """Start the FastAPI web server."""
+    import uvicorn
+    from .app import app
+
+    print(f"\n{'='*50}")
+    print("  Odoo Test Runner")
+    print(f"{'='*50}")
+    print(f"  Server running at: http://{host}:{port}")
+    print(f"  Press Ctrl+C to stop")
+    print(f"{'='*50}\n")
+
+    uvicorn.run(app, host=host, port=port)
+
+
+def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
+            db_password: str, http_port: int, export_format: str | None,
+            verbose: bool = False):
+    """Run tests in CLI mode."""
+    from .docker_service import get_container_by_id, run_tests_sync
+    from .log_parser import parse_logs, extract_summary
+    from .models import TestParams, TestRun, TestStatus
+    from . import exporters
+    from datetime import datetime
+    import uuid
+
+    # Colors
+    GREEN = '\033[92m'
+    RED = '\033[91m'
+    YELLOW = '\033[93m'
+    GRAY = '\033[90m'
+    BOLD = '\033[1m'
+    RESET = '\033[0m'
+
+    # Validate container
+    container_obj = get_container_by_id(container)
+    if not container_obj:
+        print(f"{RED}✗ Container '{container}' not found{RESET}")
+        print(f"\n{GRAY}Available containers:{RESET}")
+        from .docker_service import list_containers
+        for c in list_containers():
+            print(f"  • {c.name} {GRAY}({c.image}){RESET}")
+        sys.exit(1)
+
+    # Header
+    print(f"\n{BOLD}🧪 Odoo Test Runner{RESET}")
+    print(f"{GRAY}{'─'*40}{RESET}")
+    print(f"  Container: {GREEN}{container_obj.name}{RESET}")
+    print(f"  Tests:     {test_tags}")
+    print(f"{GRAY}{'─'*40}{RESET}\n")
+
+    # Build params
+    params = TestParams(
+        test_tags=test_tags,
+        db_name=db_name,
+        db_host=db_host,
+        db_password=db_password,
+        http_port=http_port
+    )
+
+    # Run tests with progress indicator
+    print(f"{GRAY}Running tests...{RESET}", end='', flush=True)
+    lines = run_tests_sync(container_obj.name, params)
+    print(f" {GREEN}done{RESET}\n")
+
+    # Parse results
+    results = parse_logs(lines)
+    summary = extract_summary(results)
+
+    # Verbose mode: print all logs
+    if verbose:
+        print(f"{GRAY}{'─'*40}{RESET}")
+        print(f"{BOLD}Raw Logs:{RESET}\n")
+        for line in lines:
+            if 'ERROR' in line or 'FAIL' in line:
+                print(f"{RED}{line}{RESET}")
+            elif 'Starting' in line:
+                print(f"{GREEN}{line}{RESET}")
+            else:
+                print(f"{GRAY}{line}{RESET}")
+        print(f"{GRAY}{'─'*40}{RESET}\n")
+
+    # Print results by status
+    passed = [r for r in results if r.status == TestStatus.PASSED]
+    failed = [r for r in results if r.status == TestStatus.FAILED]
+    errors = [r for r in results if r.status == TestStatus.ERROR]
+
+    # Show passed tests (compact)
+    if passed:
+        print(f"{GREEN}✓ Passed ({len(passed)}){RESET}")
+        for r in passed:
+            ts = f" {GRAY}{r.timestamp}{RESET}" if r.timestamp else ""
+            print(f"  {GREEN}✓{RESET} {r.test_class}.{r.test_method}{ts}")
+        print()
+
+    # Show failed tests (with error details)
+    if failed:
+        print(f"{RED}✗ Failed ({len(failed)}){RESET}")
+        for r in failed:
+            ts = f" {GRAY}{r.timestamp}{RESET}" if r.timestamp else ""
+            print(f"  {RED}✗{RESET} {r.test_class}.{r.test_method}{ts}")
+            if r.error_message:
+                print(f"    {RED}└─ {r.error_message}{RESET}")
+        print()
+
+    # Show errors (with error details)
+    if errors:
+        print(f"{YELLOW}⚠ Errors ({len(errors)}){RESET}")
+        for r in errors:
+            ts = f" {GRAY}{r.timestamp}{RESET}" if r.timestamp else ""
+            print(f"  {YELLOW}⚠{RESET} {r.test_class}.{r.test_method}{ts}")
+            if r.error_message:
+                print(f"    {YELLOW}└─ {r.error_message}{RESET}")
+        print()
+
+    # Summary box
+    total = summary['total']
+    p = summary['passed']
+    f = summary['failed']
+    e = summary['errors']
+
+    status_icon = f"{GREEN}✓{RESET}" if (f == 0 and e == 0) else f"{RED}✗{RESET}"
+
+    print(f"{GRAY}{'─'*40}{RESET}")
+    print(f"{BOLD}Summary:{RESET} {status_icon}")
+    print(f"  {total} total | {GREEN}{p} passed{RESET} | {RED}{f} failed{RESET} | {YELLOW}{e} errors{RESET}")
+    print(f"{GRAY}{'─'*40}{RESET}\n")
+
+    # Export if requested
+    if export_format:
+        run = TestRun(
+            id=str(uuid.uuid4())[:8],
+            container=container_obj.name,
+            test_tags=test_tags,
+            started_at=datetime.now(),
+            finished_at=datetime.now(),
+            status=TestStatus.FAILED if summary['failed'] > 0 or summary['errors'] > 0 else TestStatus.PASSED,
+            results=results,
+            raw_logs=lines
+        )
+
+        filename = f"test_results.{export_format}"
+        if export_format == 'json':
+            content = exporters.export_json(run)
+            with open(filename, 'w') as f:
+                f.write(content)
+        elif export_format == 'csv':
+            content = exporters.export_csv(run)
+            with open(filename, 'w') as f:
+                f.write(content)
+        elif export_format == 'html':
+            content = exporters.export_html(run)
+            with open(filename, 'w') as f:
+                f.write(content)
+        elif export_format == 'pdf':
+            content = exporters.export_pdf(run)
+            with open(filename, 'wb') as f:
+                f.write(content)
+
+        print(f"Results exported to: {filename}")
+
+    # Exit code based on results
+    sys.exit(0 if summary['failed'] == 0 and summary['errors'] == 0 else 1)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description='Odoo Test Runner - Run and monitor Odoo tests via Docker',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python run.py                                # Start web server on localhost:8080
+  python run.py --host 0.0.0.0                 # Accessible from network (for ngrok)
+  python run.py --cli -c odoo -t /MyModule     # Run tests in CLI mode (clean output)
+  python run.py --cli -c odoo -t /MyModule -v  # Verbose mode (full logs)
+  python run.py --cli -c odoo -t /MyModule --export json  # Export results
+        """
+    )
+
+    # Server mode options
+    parser.add_argument('--host', default='127.0.0.1',
+                        help='Server host (default: 127.0.0.1)')
+    parser.add_argument('--port', type=int, default=8080,
+                        help='Server port (default: 8080)')
+
+    # CLI mode options
+    parser.add_argument('--cli', action='store_true',
+                        help='Run in CLI mode (no web server)')
+    parser.add_argument('-c', '--container',
+                        help='Docker container name or ID')
+    parser.add_argument('-t', '--test-tags',
+                        help='Test tags (e.g., /ModuleName)')
+    parser.add_argument('--db-name', default='odoo',
+                        help='Database name (default: odoo)')
+    parser.add_argument('--db-host', default='db',
+                        help='Database host (default: db)')
+    parser.add_argument('--db-password', default='odoo',
+                        help='Database password (default: odoo)')
+    parser.add_argument('--http-port', type=int, default=8070,
+                        help='Odoo HTTP port (default: 8070)')
+    parser.add_argument('--export', choices=['json', 'csv', 'html', 'pdf'],
+                        help='Export format for results')
+    parser.add_argument('-v', '--verbose', action='store_true',
+                        help='Show full Odoo logs (verbose mode)')
+
+    args = parser.parse_args()
+
+    if args.cli:
+        if not args.container:
+            parser.error('--container is required in CLI mode')
+        if not args.test_tags:
+            parser.error('--test-tags is required in CLI mode')
+        run_cli(
+            container=args.container,
+            test_tags=args.test_tags,
+            db_name=args.db_name,
+            db_host=args.db_host,
+            db_password=args.db_password,
+            http_port=args.http_port,
+            export_format=args.export,
+            verbose=args.verbose
+        )
+    else:
+        run_server(args.host, args.port)
+
+
+if __name__ == '__main__':
+    main()

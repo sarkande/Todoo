@@ -1,0 +1,220 @@
+import re
+from .models import TestResult, TestStatus
+from dataclasses import dataclass, field
+
+
+@dataclass
+class TestInfo:
+    """Holds information about a test being parsed."""
+    module: str
+    test_class: str
+    test_method: str
+    timestamp: str = ""  # Date/heure du test
+    status: TestStatus = TestStatus.PASSED  # Assume passed until we see FAIL/ERROR
+    error_message: str = ""
+    log_lines: list = field(default_factory=list)
+
+
+class LogParser:
+    """Parser for Odoo test logs."""
+
+    # Patterns based on actual Odoo test output
+    PATTERNS = {
+        # Timestamp at start of log line: 2024-01-15 10:00:00,123
+        "timestamp": re.compile(
+            r"^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})"
+        ),
+        # Starting TestClass.test_method ...
+        "test_start": re.compile(
+            r"Starting\s+(\w+)\.(\w+)\s+\.\.\."
+        ),
+        # Extract module from log line: odoo.addons.MODULE.tests.test_file:
+        "module_extract": re.compile(
+            r"odoo\.addons\.([^.]+)\.tests\.([^:]+):"
+        ),
+        # FAIL: TestClass.test_method
+        "fail": re.compile(
+            r"FAIL:\s+(\w+)\.(\w+)"
+        ),
+        # ERROR: TestClass.test_method
+        "error": re.compile(
+            r"ERROR:\s+(\w+)\.(\w+)"
+        ),
+        # AssertionError: message
+        "assertion_error": re.compile(
+            r"AssertionError:\s*(.+)"
+        ),
+        # Other errors: ValueError: message, AttributeError: message, etc.
+        "other_error": re.compile(
+            r"(\w+Error):\s*(.+)"
+        ),
+        # Summary: X failed, Y error(s) of Z tests
+        "summary": re.compile(
+            r"(\d+)\s+failed,\s+(\d+)\s+error\(s?\)\s+of\s+(\d+)\s+tests"
+        ),
+        # Test stats: MODULE: X tests Y.YYs Z queries
+        "test_stats": re.compile(
+            r"(\w+):\s+(\d+)\s+tests?\s+([\d.]+)s\s+(\d+)\s+queries"
+        ),
+    }
+
+    def __init__(self):
+        self.results: list[TestResult] = []
+        self.current_test: TestInfo | None = None
+        self.current_module: str = ""
+        self.current_timestamp: str = ""
+        self.pending_tests: dict[str, TestInfo] = {}  # key: "Class.method"
+        self.summary: dict = {}
+
+    def parse_line(self, line: str) -> TestResult | None:
+        """Parse a single log line. Returns a TestResult when a test is complete."""
+        result = None
+
+        # Extract timestamp from log line
+        timestamp_match = self.PATTERNS["timestamp"].search(line)
+        if timestamp_match:
+            self.current_timestamp = timestamp_match.group(1)
+
+        # Extract module from log line if present
+        module_match = self.PATTERNS["module_extract"].search(line)
+        if module_match:
+            self.current_module = module_match.group(1)
+
+        # Check for test start
+        start_match = self.PATTERNS["test_start"].search(line)
+        if start_match:
+            test_class = start_match.group(1)
+            test_method = start_match.group(2)
+            key = f"{test_class}.{test_method}"
+
+            # Create new test info
+            self.pending_tests[key] = TestInfo(
+                module=self.current_module,
+                test_class=test_class,
+                test_method=test_method,
+                timestamp=self.current_timestamp,
+                log_lines=[line]
+            )
+            self.current_test = self.pending_tests[key]
+            return None
+
+        # Check for FAIL
+        fail_match = self.PATTERNS["fail"].search(line)
+        if fail_match:
+            test_class = fail_match.group(1)
+            test_method = fail_match.group(2)
+            key = f"{test_class}.{test_method}"
+
+            if key in self.pending_tests:
+                self.pending_tests[key].status = TestStatus.FAILED
+                self.pending_tests[key].log_lines.append(line)
+                self.current_test = self.pending_tests[key]
+            return None
+
+        # Check for ERROR
+        error_match = self.PATTERNS["error"].search(line)
+        if error_match:
+            test_class = error_match.group(1)
+            test_method = error_match.group(2)
+            key = f"{test_class}.{test_method}"
+
+            if key in self.pending_tests:
+                self.pending_tests[key].status = TestStatus.ERROR
+                self.pending_tests[key].log_lines.append(line)
+                self.current_test = self.pending_tests[key]
+            return None
+
+        # Check for AssertionError (extract message)
+        assertion_match = self.PATTERNS["assertion_error"].search(line)
+        if assertion_match and self.current_test:
+            self.current_test.error_message = f"AssertionError: {assertion_match.group(1)}"
+            self.current_test.log_lines.append(line)
+            return None
+
+        # Check for other errors
+        other_error_match = self.PATTERNS["other_error"].search(line)
+        if other_error_match and self.current_test and not self.current_test.error_message:
+            error_type = other_error_match.group(1)
+            error_msg = other_error_match.group(2)
+            self.current_test.error_message = f"{error_type}: {error_msg}"
+            self.current_test.log_lines.append(line)
+            return None
+
+        # Check for summary line - this means all tests are done
+        summary_match = self.PATTERNS["summary"].search(line)
+        if summary_match:
+            self.summary = {
+                "failed": int(summary_match.group(1)),
+                "errors": int(summary_match.group(2)),
+                "total": int(summary_match.group(3)),
+            }
+            # Finalize all pending tests
+            return None
+
+        # Add line to current test's logs if we have one
+        if self.current_test:
+            self.current_test.log_lines.append(line)
+
+        return None
+
+    def finalize(self) -> list[TestResult]:
+        """Finalize parsing and return all test results."""
+        # Convert all pending tests to results
+        for key, test_info in self.pending_tests.items():
+            result = TestResult(
+                module=test_info.module,
+                test_class=test_info.test_class,
+                test_method=test_info.test_method,
+                status=test_info.status,
+                timestamp=test_info.timestamp if test_info.timestamp else None,
+                error_message=test_info.error_message if test_info.error_message else None,
+                log_lines=test_info.log_lines
+            )
+            self.results.append(result)
+
+        return self.results
+
+    def get_summary(self) -> dict:
+        """Get the parsed summary."""
+        return self.summary
+
+
+def parse_logs(lines: list[str]) -> list[TestResult]:
+    """Parse a list of log lines and return test results."""
+    parser = LogParser()
+    for line in lines:
+        parser.parse_line(line)
+    return parser.finalize()
+
+
+def extract_summary(results: list[TestResult]) -> dict:
+    """Extract summary statistics from test results."""
+    passed = sum(1 for r in results if r.status == TestStatus.PASSED)
+    failed = sum(1 for r in results if r.status == TestStatus.FAILED)
+    errors = sum(1 for r in results if r.status == TestStatus.ERROR)
+    total = len(results)
+
+    # Group by module
+    modules = {}
+    for r in results:
+        if r.module not in modules:
+            modules[r.module] = {"passed": 0, "failed": 0, "error": 0, "tests": []}
+        if r.status == TestStatus.PASSED:
+            modules[r.module]["passed"] += 1
+        elif r.status == TestStatus.FAILED:
+            modules[r.module]["failed"] += 1
+        else:
+            modules[r.module]["error"] += 1
+        modules[r.module]["tests"].append({
+            "name": f"{r.test_class}.{r.test_method}",
+            "status": r.status.value,
+            "error": r.error_message
+        })
+
+    return {
+        "total": total,
+        "passed": passed,
+        "failed": failed,
+        "errors": errors,
+        "modules": modules
+    }
