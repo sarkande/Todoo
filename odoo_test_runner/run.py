@@ -3,9 +3,9 @@
 Odoo Test Runner - Entry Point
 
 Usage:
-    python run.py                               # Start web server
-    python run.py --host 0.0.0.0 --port 8080    # Custom host/port
-    python run.py --cli --container X --test-tags /Module  # CLI mode
+    todoo                                       # Start web server
+    todoo -N                                    # Start with ngrok tunnel
+    todoo --cli -c X -t /Module                 # CLI mode
 """
 
 import argparse
@@ -13,19 +13,30 @@ import sys
 import asyncio
 
 
-def run_server(host: str, port: int):
+def run_server(host: str, port: int, use_ngrok: bool = False):
     """Start the FastAPI web server."""
     import uvicorn
     from .app import app
 
+    ngrok_url = None
+    if use_ngrok:
+        from pyngrok import ngrok
+        ngrok_url = ngrok.connect(port).public_url
+
     print(f"\n{'='*50}")
     print("  Odoo Test Runner")
     print(f"{'='*50}")
-    print(f"  Server running at: http://{host}:{port}")
+    print(f"  Local:  http://{host}:{port}")
+    if ngrok_url:
+        print(f"  Public: {ngrok_url}")
     print(f"  Press Ctrl+C to stop")
     print(f"{'='*50}\n")
 
-    uvicorn.run(app, host=host, port=port)
+    try:
+        uvicorn.run(app, host=host, port=port)
+    finally:
+        if use_ngrok:
+            ngrok.disconnect(ngrok_url)
 
 
 def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
@@ -184,17 +195,21 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python run.py                                # Start web server on localhost:8080
-  python run.py --host 0.0.0.0                 # Accessible from network (for ngrok)
-  python run.py --cli -c odoo -t /MyModule     # Run tests in CLI mode (clean output)
-  python run.py --cli -c odoo -t /MyModule -v  # Verbose mode (full logs)
-  python run.py --cli -c odoo -t /MyModule --export json  # Export results
+  todoo                                        # Start web server on localhost:8080
+  todoo -N                                     # Start with ngrok tunnel (public URL)
+  todoo -P                                     # Listen on all interfaces (no tunnel)
+  todoo --cli -c odoo -t /MyModule             # Run tests in CLI mode
+  todoo --cli -c odoo -t /MyModule --export json  # Export results
         """
     )
 
     # Server mode options
     parser.add_argument('--host', default='127.0.0.1',
                         help='Server host (default: 127.0.0.1)')
+    parser.add_argument('-P', '--public', action='store_true',
+                        help='Listen on all interfaces (0.0.0.0)')
+    parser.add_argument('-N', '--ngrok', action='store_true',
+                        help='Expose via ngrok tunnel (includes -P)')
     parser.add_argument('--port', type=int, default=8080,
                         help='Server port (default: 8080)')
 
@@ -236,7 +251,8 @@ Examples:
             verbose=args.verbose
         )
     else:
-        run_server(args.host, args.port)
+        host = '0.0.0.0' if (args.public or args.ngrok) else args.host
+        run_server(host, args.port, use_ngrok=args.ngrok)
 
 
 if __name__ == '__main__':

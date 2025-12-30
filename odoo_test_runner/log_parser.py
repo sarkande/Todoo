@@ -45,8 +45,13 @@ class LogParser:
             r"AssertionError:\s*(.+)"
         ),
         # Other errors: ValueError: message, AttributeError: message, etc.
+        # Also matches odoo.exceptions.ValidationError: message
         "other_error": re.compile(
-            r"(\w+Error):\s*(.+)"
+            r"(?:[\w.]+\.)?(\w+Error):\s*(.+)"
+        ),
+        # Exceptions without Error suffix: AccessDenied, UserError, etc.
+        "exception": re.compile(
+            r"(?:[\w.]+\.)?(\w+(?:Denied|Exception|Warning)):\s*(.+)"
         ),
         # Summary: X failed, Y error(s) of Z tests
         "summary": re.compile(
@@ -137,6 +142,15 @@ class LogParser:
             error_type = other_error_match.group(1)
             error_msg = other_error_match.group(2)
             self.current_test.error_message = f"{error_type}: {error_msg}"
+            self.current_test.log_lines.append(line)
+            return None
+
+        # Check for exceptions (AccessDenied, etc.)
+        exception_match = self.PATTERNS["exception"].search(line)
+        if exception_match and self.current_test and not self.current_test.error_message:
+            exc_type = exception_match.group(1)
+            exc_msg = exception_match.group(2)
+            self.current_test.error_message = f"{exc_type}: {exc_msg}"
             self.current_test.log_lines.append(line)
             return None
 
