@@ -41,9 +41,12 @@ def run_server(host: str, port: int, use_ngrok: bool = False):
 
 def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
             db_password: str, http_port: int, export_format: str | None,
-            verbose: bool = False):
+            verbose: bool = False, with_coverage: bool = False):
     """Run tests in CLI mode."""
-    from .docker_service import get_container_by_id, run_tests_sync
+    from .docker_service import (
+        get_container_by_id, run_tests_sync, list_containers,
+        ensure_coverage_installed, get_coverage_report
+    )
     from .log_parser import parse_logs, extract_summary
     from .models import TestParams, TestRun, TestStatus
     from . import exporters
@@ -55,6 +58,7 @@ def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
     RED = '\033[91m'
     YELLOW = '\033[93m'
     GRAY = '\033[90m'
+    CYAN = '\033[96m'
     BOLD = '\033[1m'
     RESET = '\033[0m'
 
@@ -63,16 +67,23 @@ def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
     if not container_obj:
         print(f"{RED}✗ Container '{container}' not found{RESET}")
         print(f"\n{GRAY}Available containers:{RESET}")
-        from .docker_service import list_containers
         for c in list_containers():
             print(f"  • {c.name} {GRAY}({c.image}){RESET}")
         sys.exit(1)
+
+    # Check coverage availability
+    if with_coverage:
+        if not ensure_coverage_installed(container_obj.name):
+            print(f"{RED}✗ Failed to install coverage in container{RESET}")
+            sys.exit(1)
 
     # Header
     print(f"\n{BOLD}🧪 Odoo Test Runner{RESET}")
     print(f"{GRAY}{'─'*40}{RESET}")
     print(f"  Container: {GREEN}{container_obj.name}{RESET}")
     print(f"  Tests:     {test_tags}")
+    if with_coverage:
+        print(f"  Coverage:  {CYAN}enabled{RESET}")
     print(f"{GRAY}{'─'*40}{RESET}\n")
 
     # Build params
@@ -86,7 +97,7 @@ def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
 
     # Run tests with progress indicator
     print(f"{GRAY}Running tests...{RESET}", end='', flush=True)
-    lines = run_tests_sync(container_obj.name, params)
+    lines = run_tests_sync(container_obj.name, params, with_coverage=with_coverage)
     print(f" {GREEN}done{RESET}\n")
 
     # Parse results
@@ -152,6 +163,39 @@ def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
     print(f"  {total} total | {GREEN}{p} passed{RESET} | {RED}{f} failed{RESET} | {YELLOW}{e} errors{RESET}")
     print(f"{GRAY}{'─'*40}{RESET}\n")
 
+    # Coverage report
+    if with_coverage:
+        print(f"{BOLD}📊 Coverage Report{RESET}")
+        print(f"{GRAY}{'─'*40}{RESET}")
+        cov = get_coverage_report(container_obj.name)
+
+        if cov.files:
+            # Header
+            print(f"  {'File':<30} {'Stmts':>6} {'Miss':>6} {'Cover':>7}")
+            print(f"  {'-'*30} {'-'*6} {'-'*6} {'-'*7}")
+
+            # Files sorted by coverage (lowest first)
+            for file in sorted(cov.files, key=lambda x: x['coverage']):
+                name = file['name'][:30]
+                cov_pct = file['coverage']
+                # Color based on coverage
+                if cov_pct >= 80:
+                    color = GREEN
+                elif cov_pct >= 60:
+                    color = YELLOW
+                else:
+                    color = RED
+                print(f"  {name:<30} {file['statements']:>6} {file['missing']:>6} {color}{cov_pct:>6}%{RESET}")
+
+            # Total
+            print(f"  {'-'*30} {'-'*6} {'-'*6} {'-'*7}")
+            total_color = GREEN if cov.total_coverage >= 80 else (YELLOW if cov.total_coverage >= 60 else RED)
+            print(f"  {'TOTAL':<30} {cov.total_statements:>6} {cov.total_missing:>6} {total_color}{cov.total_coverage:>6}%{RESET}")
+        else:
+            print(f"  {GRAY}No coverage data available{RESET}")
+
+        print(f"{GRAY}{'─'*40}{RESET}\n")
+
     # Export if requested
     if export_format:
         run = TestRun(
@@ -197,8 +241,8 @@ def main():
 Examples:
   todoo                                        # Start web server on localhost:8080
   todoo -N                                     # Start with ngrok tunnel (public URL)
-  todoo -P                                     # Listen on all interfaces (no tunnel)
   todoo --cli -c odoo -t /MyModule             # Run tests in CLI mode
+  todoo --cli -c odoo -t /MyModule -C          # Run tests with coverage report
   todoo --cli -c odoo -t /MyModule --export json  # Export results
         """
     )
@@ -232,6 +276,8 @@ Examples:
                         help='Export format for results')
     parser.add_argument('-v', '--verbose', action='store_true',
                         help='Show full Odoo logs (verbose mode)')
+    parser.add_argument('-C', '--coverage', action='store_true',
+                        help='Run tests with coverage report')
 
     args = parser.parse_args()
 
@@ -248,7 +294,8 @@ Examples:
             db_password=args.db_password,
             http_port=args.http_port,
             export_format=args.export,
-            verbose=args.verbose
+            verbose=args.verbose,
+            with_coverage=args.coverage
         )
     else:
         host = '0.0.0.0' if (args.public or args.ngrok) else args.host
