@@ -49,9 +49,9 @@ class LogParser:
         "other_error": re.compile(
             r"(?:[\w.]+\.)?(\w+Error):\s*(.+)"
         ),
-        # Exceptions without Error suffix: AccessDenied, UserError, etc.
+        # Exceptions without Error suffix: AccessDenied, UserError, Violation, etc.
         "exception": re.compile(
-            r"(?:[\w.]+\.)?(\w+(?:Denied|Exception|Warning)):\s*(.+)"
+            r"(?:[\w.]+\.)?(\w+(?:Denied|Exception|Warning|Violation)):\s*(.+)"
         ),
         # Summary: X failed, Y error(s) of Z tests
         "summary": re.compile(

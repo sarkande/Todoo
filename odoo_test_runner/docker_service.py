@@ -48,7 +48,7 @@ def build_coverage_command(params: TestParams, module_path: str) -> list[str]:
         "python3-coverage", "run",
         "--data-file=/tmp/.coverage",
         f"--source={module_path}",
-        "--omit=*/tests/*,*/static/*,*/__pycache__/*",
+        "--omit=*/tests/*,*/static/*,*/__pycache__/*,*/__manifest__.py,*/__init__.py",
         "/usr/bin/odoo",
         "-d", params.db_name,
         "--db_host", params.db_host,
@@ -195,7 +195,11 @@ async def run_tests_stream(
         yield f"[Process exited with code {process.returncode}]"
 
 
-def run_tests_sync(container_name: str, params: TestParams, with_coverage: bool = False) -> list[str]:
+def run_tests_sync(
+    container_name: str,
+    params: TestParams,
+    with_coverage: bool = False
+) -> list[str]:
     """Run tests synchronously and return all output lines."""
     if with_coverage:
         # Extract module name from test_tags (e.g., /CMSark -> CMSark)
@@ -222,7 +226,7 @@ def run_tests_sync(container_name: str, params: TestParams, with_coverage: bool 
 def list_modules_with_tests(container_name: str, addons_path: str = "/mnt/extra-addons") -> list[dict]:
     """
     List all modules in the addons path that have a tests/ directory.
-    Returns list of dicts with module name and test files.
+    Returns list of dicts with module name, test files and test classes.
     """
     try:
         # Find all modules with tests/ directory
@@ -242,6 +246,7 @@ def list_modules_with_tests(container_name: str, addons_path: str = "/mnt/extra-
             parts = tests_path.split("/")
             if len(parts) >= 2:
                 module_name = parts[-2]  # Parent of tests/
+                module_path = tests_path.replace("/tests", "")
 
                 # List test files in this module
                 test_files_result = subprocess.run(
@@ -252,17 +257,25 @@ def list_modules_with_tests(container_name: str, addons_path: str = "/mnt/extra-
                 )
 
                 test_files = []
+                all_classes = []
                 for f in test_files_result.stdout.strip().split("\n"):
                     if f:
-                        # Extract just the filename
-                        test_files.append(f.split("/")[-1])
+                        filename = f.split("/")[-1]
+                        # Get classes from this file
+                        classes = get_test_classes_in_file(container_name, module_path, filename)
+                        test_files.append({
+                            "name": filename,
+                            "classes": classes
+                        })
+                        all_classes.extend(classes)
 
                 if test_files:  # Only add if there are actual test files
                     modules.append({
                         "name": module_name,
-                        "path": tests_path.replace("/tests", ""),
-                        "test_files": sorted(test_files),
-                        "test_count": len(test_files)
+                        "path": module_path,
+                        "test_files": sorted(test_files, key=lambda x: x["name"]),
+                        "test_count": len(test_files),
+                        "class_count": len(all_classes)
                     })
 
         return sorted(modules, key=lambda x: x["name"])

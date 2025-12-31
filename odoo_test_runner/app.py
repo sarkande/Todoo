@@ -1,14 +1,20 @@
 import uuid
+import io
+import zipfile
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from .models import Container, TestParams, TestRun, TestStatus, SelectContainerRequest
-from .docker_service import list_containers, get_container_by_id, run_tests_stream, list_modules_with_tests
+from .docker_service import (
+    list_containers, get_container_by_id, run_tests_stream, list_modules_with_tests,
+    get_coverage_report, generate_coverage_html, CoverageResult
+)
 from .log_parser import LogParser, extract_summary
 from . import exporters
 
@@ -19,6 +25,7 @@ class AppState:
         self.current_container: Container | None = None
         self.current_run: TestRun | None = None
         self.runs_history: list[TestRun] = []
+        self.last_coverage: CoverageResult | None = None
 
 
 state = AppState()
@@ -136,6 +143,75 @@ async def export_results(format: str):
         )
     else:
         raise HTTPException(status_code=400, detail=f"Unknown format: {format}")
+
+
+@app.get("/api/coverage")
+async def get_coverage():
+    """Get the last coverage report."""
+    if not state.current_container:
+        raise HTTPException(status_code=400, detail="No container selected")
+
+    try:
+        coverage = get_coverage_report(state.current_container.name)
+        state.last_coverage = coverage
+        return {
+            "total_statements": coverage.total_statements,
+            "total_missing": coverage.total_missing,
+            "total_coverage": coverage.total_coverage,
+            "files": coverage.files
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/coverage/html")
+async def get_coverage_html():
+    """Generate and download HTML coverage report as a zip file."""
+    if not state.current_container:
+        raise HTTPException(status_code=400, detail="No container selected")
+
+    try:
+        # Generate HTML coverage report in container
+        generate_coverage_html(state.current_container.name)
+
+        # Get list of files in htmlcov directory
+        result = subprocess.run(
+            ["docker", "exec", state.current_container.name,
+             "find", "/tmp/htmlcov", "-type", "f"],
+            capture_output=True, text=True
+        )
+
+        if result.returncode != 0:
+            raise HTTPException(status_code=500, detail="No HTML coverage report available")
+
+        files = [f.strip() for f in result.stdout.strip().split("\n") if f.strip()]
+
+        # Create zip in memory
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for file_path in files:
+                # Read file content from container
+                content_result = subprocess.run(
+                    ["docker", "exec", state.current_container.name, "cat", file_path],
+                    capture_output=True
+                )
+                if content_result.returncode == 0:
+                    # Remove /tmp/htmlcov/ prefix for archive name
+                    arc_name = file_path.replace("/tmp/htmlcov/", "")
+                    zf.writestr(arc_name, content_result.stdout)
+
+        zip_buffer.seek(0)
+
+        return StreamingResponse(
+            zip_buffer,
+            media_type="application/zip",
+            headers={"Content-Disposition": "attachment; filename=coverage_report.zip"}
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.websocket("/ws/run-tests")

@@ -6,9 +6,13 @@ A modern web UI and CLI tool to run and monitor Odoo tests via Docker.
 
 - **Web Interface** with real-time log streaming via WebSocket
 - **Tree view** of test results grouped by module
-- **Clickable filters** (Total / Passed / Failed / Errors)
-- **Auto-detection** of test modules in `/mnt/extra-addons`
+- **Test selection** by module, file, or class
+- **Coverage reports** with detailed per-file statistics
+- **Tabbed interface** (Tests / Coverage / Logs)
+- **Clickable filters** (Total / Passed / Failed / Errors / Coverage %)
+- **Auto-detection** of test modules and classes in `/mnt/extra-addons`
 - **Export** to JSON, CSV, HTML, PDF
+- **Coverage HTML export** (downloadable zip)
 - **Clean CLI output** with verbose mode option
 - **Shareable** via ngrok for team access
 
@@ -41,8 +45,11 @@ brew install cairo pango gdk-pixbuf libffi
 # Start server on localhost:8080
 todoo
 
-# Start server accessible from network (for ngrok)
-todoo --host 0.0.0.0 --port 8080
+# Public access (listen on all interfaces)
+todoo -P
+
+# Share via ngrok tunnel (auto public URL)
+todoo -N
 ```
 
 Then open http://localhost:8080 in your browser.
@@ -56,6 +63,15 @@ todoo --cli -c <container_name> -t <test_tags>
 # Examples
 todoo --cli -c odoo_web -t /my_module
 todoo --cli -c odoo_web -t /module1,/module2
+
+# Run specific test class
+todoo --cli -c odoo_web -t /my_module:TestClassName
+
+# With coverage report
+todoo --cli -c odoo_web -t /my_module -C
+
+# Export HTML coverage report
+todoo --cli -c odoo_web -t /my_module --coverage-html ./coverage_report
 
 # Verbose mode (show full Odoo logs)
 todoo --cli -c odoo_web -t /my_module -v
@@ -76,7 +92,9 @@ todoo --cli -c odoo_web -t /my_module --export pdf
 |--------|-------------|
 | `--cli` | Run in CLI mode (no web server) |
 | `-c, --container` | Docker container name or ID |
-| `-t, --test-tags` | Test tags (e.g., `/ModuleName`) |
+| `-t, --test-tags` | Test tags (e.g., `/Module`, `/Module:TestClass`) |
+| `-C, --coverage` | Run tests with coverage report |
+| `--coverage-html` | Export HTML coverage to directory |
 | `--db-name` | Database name (default: `odoo`) |
 | `--db-host` | Database host (default: `db`) |
 | `--db-password` | Database password (default: `odoo`) |
@@ -90,19 +108,38 @@ todoo --cli -c odoo_web -t /my_module --export pdf
 |--------|-------------|
 | `--host` | Server host (default: `127.0.0.1`) |
 | `--port` | Server port (default: `8080`) |
+| `-P, --public` | Listen on all interfaces (0.0.0.0) |
+| `-N, --ngrok` | Expose via ngrok tunnel (auto public URL) |
 
-## Screenshots
+## Test Tag Formats
 
-### Container Selection
-Select a running Docker container from the list.
+Odoo supports the following test tag formats:
 
-### Test Dashboard
-- Select test modules from `/mnt/extra-addons`
-- Configure database settings
-- Run tests with real-time progress
-- View results in a tree structure by module
-- Filter by status (click on Total/Passed/Failed/Errors)
-- Export results in multiple formats
+| Format | Description |
+|--------|-------------|
+| `/Module` | Run all tests in module |
+| `/Module:TestClass` | Run specific test class |
+| `/Module:TestClass.test_method` | Run specific test method |
+| `/Module1,/Module2` | Run multiple modules |
+
+## Web Interface Features
+
+### Test Selection
+- Click on module checkbox to select all tests
+- Expand module to see test files
+- Click on file to select all classes in that file
+- Tags are auto-generated based on selection
+
+### Coverage Report
+- Summary cards: Total Coverage %, Statements, Missing
+- Per-file breakdown with progress bars
+- Color coding: green (>=80%), yellow (>=60%), red (<60%)
+- Download HTML coverage report as zip
+
+### Tabs
+- **Tests**: Test results tree with expand/collapse
+- **Coverage**: Detailed coverage statistics
+- **Logs**: Console output with syntax highlighting
 
 ## Requirements
 

@@ -41,11 +41,13 @@ def run_server(host: str, port: int, use_ngrok: bool = False):
 
 def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
             db_password: str, http_port: int, export_format: str | None,
-            verbose: bool = False, with_coverage: bool = False):
+            verbose: bool = False, with_coverage: bool = False,
+            coverage_html_dir: str | None = None):
     """Run tests in CLI mode."""
     from .docker_service import (
         get_container_by_id, run_tests_sync, list_containers,
-        ensure_coverage_installed, get_coverage_report
+        ensure_coverage_installed, get_coverage_report,
+        generate_coverage_html, copy_coverage_html
     )
     from .log_parser import parse_logs, extract_summary
     from .models import TestParams, TestRun, TestStatus
@@ -95,10 +97,11 @@ def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
         http_port=http_port
     )
 
-    # Run tests with progress indicator
+    # Run tests
     print(f"{GRAY}Running tests...{RESET}", end='', flush=True)
     lines = run_tests_sync(container_obj.name, params, with_coverage=with_coverage)
-    print(f" {GREEN}done{RESET}\n")
+    test_count = len([l for l in lines if 'Starting ' in l and '...' in l])
+    print(f" {GREEN}done{RESET} ({test_count} tests)")
 
     # Parse results
     results = parse_logs(lines)
@@ -196,6 +199,15 @@ def run_cli(container: str, test_tags: str, db_name: str, db_host: str,
 
         print(f"{GRAY}{'─'*40}{RESET}\n")
 
+        # Generate HTML report if requested
+        if coverage_html_dir:
+            print(f"{GRAY}Generating HTML coverage report...{RESET}", end='', flush=True)
+            generate_coverage_html(container_obj.name)
+            copy_coverage_html(container_obj.name, coverage_html_dir)
+            print(f" {GREEN}done{RESET}")
+            print(f"  Report saved to: {coverage_html_dir}/")
+            print()
+
     # Export if requested
     if export_format:
         run = TestRun(
@@ -242,8 +254,8 @@ Examples:
   todoo                                        # Start web server on localhost:8080
   todoo -N                                     # Start with ngrok tunnel (public URL)
   todoo --cli -c odoo -t /MyModule             # Run tests in CLI mode
-  todoo --cli -c odoo -t /MyModule -C          # Run tests with coverage report
-  todoo --cli -c odoo -t /MyModule --export json  # Export results
+  todoo --cli -c odoo -t /MyModule -C          # Run with coverage report
+  todoo --cli -c odoo -t /MyModule --coverage-html ./cov  # Export HTML coverage
         """
     )
 
@@ -278,6 +290,8 @@ Examples:
                         help='Show full Odoo logs (verbose mode)')
     parser.add_argument('-C', '--coverage', action='store_true',
                         help='Run tests with coverage report')
+    parser.add_argument('--coverage-html', metavar='DIR',
+                        help='Export HTML coverage report to directory')
 
     args = parser.parse_args()
 
@@ -295,7 +309,8 @@ Examples:
             http_port=args.http_port,
             export_format=args.export,
             verbose=args.verbose,
-            with_coverage=args.coverage
+            with_coverage=args.coverage or args.coverage_html,
+            coverage_html_dir=args.coverage_html
         )
     else:
         host = '0.0.0.0' if (args.public or args.ngrok) else args.host
