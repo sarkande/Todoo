@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 
 from .routes import containers, tests, coverage, exports
 from .websocket import websocket_run_tests
@@ -20,6 +21,15 @@ def create_app(v2: bool = False) -> FastAPI:
     """Create and configure the FastAPI application."""
     title = "Odoo Test Runner v2" if v2 else "Odoo Test Runner"
     app = FastAPI(title=title, lifespan=lifespan)
+
+    # CORS middleware for dev mode (frontend on different port)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     # Include routers
     app.include_router(containers.router)

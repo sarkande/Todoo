@@ -1,6 +1,7 @@
 """Log parser for Odoo test output."""
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from ..core.models import TestResult, TestStatus
 
@@ -12,10 +13,13 @@ class TestInfo:
     test_class: str
     test_method: str
     timestamp: str = ""
+    start_datetime: datetime | None = None
     status: TestStatus = TestStatus.PASSED
     error_message: str = ""
     log_lines: list = field(default_factory=list)
     in_traceback: bool = False
+    duration_ms: float | None = None
+    queries: int | None = None
 
 
 class LogParser:
@@ -42,17 +46,27 @@ class LogParser:
         self.current_test: TestInfo | None = None
         self.current_module: str = ""
         self.current_timestamp: str = ""
+        self.current_datetime: datetime | None = None
         self.pending_tests: dict[str, TestInfo] = {}
         self.summary: dict = {}
+        self.query_count: int = 0  # Track SQL queries per test
 
-    def _finalize_test(self, test_info: TestInfo) -> TestResult:
+    def _finalize_test(self, test_info: TestInfo, end_datetime: datetime | None = None) -> TestResult:
         """Convert a TestInfo to a TestResult."""
+        # Calculate duration if we have start time
+        duration_ms = test_info.duration_ms
+        if duration_ms is None and test_info.start_datetime and end_datetime:
+            delta = end_datetime - test_info.start_datetime
+            duration_ms = delta.total_seconds() * 1000
+
         return TestResult(
             module=test_info.module,
             test_class=test_info.test_class,
             test_method=test_info.test_method,
             status=test_info.status,
             timestamp=test_info.timestamp if test_info.timestamp else None,
+            duration_ms=duration_ms,
+            queries=test_info.queries,
             error_message=test_info.error_message if test_info.error_message else None,
             log_lines=test_info.log_lines
         )
@@ -65,6 +79,14 @@ class LogParser:
         timestamp_match = self.PATTERNS["timestamp"].search(line)
         if timestamp_match:
             self.current_timestamp = timestamp_match.group(1)
+            try:
+                self.current_datetime = datetime.strptime(self.current_timestamp, "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                pass
+
+        # Count SQL queries (detect sql_db lines)
+        if "odoo.sql_db" in line or "execute query" in line.lower():
+            self.query_count += 1
 
         # Extract module
         module_match = self.PATTERNS["module_extract"].search(line)
@@ -81,11 +103,15 @@ class LogParser:
             # Finalize previous test if any
             if self.current_test:
                 self.current_test.in_traceback = False
+                self.current_test.queries = self.query_count  # Save query count
                 prev_key = f"{self.current_test.test_class}.{self.current_test.test_method}"
                 if prev_key in self.pending_tests:
-                    result = self._finalize_test(self.pending_tests[prev_key])
+                    result = self._finalize_test(self.pending_tests[prev_key], self.current_datetime)
                     self.results.append(result)
                     del self.pending_tests[prev_key]
+
+            # Reset query counter for new test
+            self.query_count = 0
 
             # Create new test
             self.pending_tests[key] = TestInfo(
@@ -93,6 +119,7 @@ class LogParser:
                 test_class=test_class,
                 test_method=test_method,
                 timestamp=self.current_timestamp,
+                start_datetime=self.current_datetime,
                 log_lines=[line]
             )
             self.current_test = self.pending_tests[key]
@@ -188,7 +215,10 @@ class LogParser:
         """Finalize parsing and return remaining test results."""
         remaining = []
         for key, test_info in self.pending_tests.items():
-            result = self._finalize_test(test_info)
+            # Save final query count for last test
+            if test_info.queries is None:
+                test_info.queries = self.query_count
+            result = self._finalize_test(test_info, self.current_datetime)
             self.results.append(result)
             remaining.append(result)
         self.pending_tests.clear()

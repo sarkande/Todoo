@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import TestConfig from '@/components/tests/TestConfig'
 import TestResults from '@/components/tests/TestResults'
 import LogConsole from '@/components/logs/LogConsole'
 import CoveragePanel from '@/components/coverage/CoveragePanel'
 import ModuleSelector from '@/components/tests/ModuleSelector'
+import StatsPanel from '@/components/stats/StatsPanel'
 
 interface Container {
   id: string
@@ -21,6 +22,8 @@ interface TestResult {
   test_method: string
   status: 'passed' | 'failed' | 'error' | 'running'
   timestamp?: string
+  duration_ms?: number
+  queries?: number
   error_message?: string
   log_lines?: string[]
 }
@@ -46,7 +49,15 @@ interface CoverageData {
   }>
 }
 
-type TabType = 'logs' | 'results' | 'coverage'
+type TabType = 'logs' | 'results' | 'coverage' | 'stats'
+
+interface TestStats {
+  test_class: string
+  test_method: string
+  duration_ms: number
+  queries: number
+  status: 'passed' | 'failed' | 'error'
+}
 
 export default function Dashboard() {
   const router = useRouter()
@@ -61,6 +72,19 @@ export default function Dashboard() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [coverage, setCoverage] = useState<CoverageData | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>('logs')
+
+  // Convert test results to stats format for StatsPanel
+  const stats = useMemo<TestStats[]>(() => {
+    return results
+      .filter(r => r.status !== 'running' && (r.duration_ms || r.queries))
+      .map(r => ({
+        test_class: r.test_class,
+        test_method: r.test_method,
+        duration_ms: r.duration_ms || 0,
+        queries: r.queries || 0,
+        status: r.status as 'passed' | 'failed' | 'error'
+      }))
+  }, [results])
   const [isLargeScreen, setIsLargeScreen] = useState(true)
   const wsRef = useRef<WebSocket | null>(null)
 
@@ -105,7 +129,9 @@ export default function Dashboard() {
     setActiveTab('logs')
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/run-tests`)
+    // In dev mode (port 3000), connect directly to backend on 8080
+    const host = window.location.port === '3000' ? 'localhost:8080' : window.location.host
+    const ws = new WebSocket(`${protocol}//${host}/ws/run-tests`)
     wsRef.current = ws
 
     ws.onopen = () => {
@@ -274,10 +300,26 @@ export default function Dashboard() {
                     {results.length > 0 && (
                       <span className="text-sm text-gray-500">({results.length} tests)</span>
                     )}
+                    {results.length > 0 && (
+                      <button
+                        onClick={() => setActiveTab('stats')}
+                        className={`px-3 py-1 rounded text-sm transition-colors ${
+                          activeTab === 'stats'
+                            ? 'bg-neon-violet/30 text-neon-violet'
+                            : 'bg-neon-violet/20 hover:bg-neon-violet/30 text-neon-violet'
+                        }`}
+                      >
+                        Stats
+                      </button>
+                    )}
                     {coverage && (
                       <button
                         onClick={() => setActiveTab('coverage')}
-                        className="px-3 py-1 bg-neon-cyan/20 hover:bg-neon-cyan/30 text-neon-cyan rounded text-sm transition-colors"
+                        className={`px-3 py-1 rounded text-sm transition-colors ${
+                          activeTab === 'coverage'
+                            ? 'bg-neon-cyan/30 text-neon-cyan'
+                            : 'bg-neon-cyan/20 hover:bg-neon-cyan/30 text-neon-cyan'
+                        }`}
                       >
                         Coverage {coverage.total_coverage}%
                       </button>
@@ -285,7 +327,21 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  {activeTab === 'coverage' && coverage ? (
+                  {activeTab === 'stats' ? (
+                    <div className="h-full flex flex-col">
+                      <div className="p-2 border-b border-surface-light">
+                        <button
+                          onClick={() => setActiveTab('results')}
+                          className="px-3 py-1 bg-surface-light hover:bg-surface-lighter rounded text-sm"
+                        >
+                          ← Back to Results
+                        </button>
+                      </div>
+                      <div className="flex-1 overflow-hidden">
+                        <StatsPanel stats={stats} />
+                      </div>
+                    </div>
+                  ) : activeTab === 'coverage' && coverage ? (
                     <div className="h-full flex flex-col">
                       <div className="p-2 border-b border-surface-light">
                         <button
@@ -328,6 +384,14 @@ export default function Dashboard() {
                     <span className="ml-1 text-xs text-gray-500">({results.length})</span>
                   )}
                 </button>
+                {results.length > 0 && (
+                  <button
+                    onClick={() => setActiveTab('stats')}
+                    className={`tab-item flex-1 ${activeTab === 'stats' ? 'active' : ''}`}
+                  >
+                    Stats
+                  </button>
+                )}
                 {coverage && (
                   <button
                     onClick={() => setActiveTab('coverage')}
@@ -346,6 +410,9 @@ export default function Dashboard() {
                 )}
                 {activeTab === 'results' && (
                   <TestResults results={results} isRunning={isRunning} />
+                )}
+                {activeTab === 'stats' && (
+                  <StatsPanel stats={stats} />
                 )}
                 {activeTab === 'coverage' && (
                   <CoveragePanel coverage={coverage} />
