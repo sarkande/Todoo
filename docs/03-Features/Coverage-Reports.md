@@ -115,6 +115,7 @@ Le fichier ZIP contient:
 Le panneau Coverage est **conditionnel**:
 - Masqué si coverage non activé
 - Affiché après exécution avec coverage
+- Accessible via bouton dans la barre Results (grands écrans) ou onglet (petits écrans)
 
 ### Affichage
 
@@ -122,13 +123,39 @@ Le panneau Coverage est **conditionnel**:
 ┌─────────────────────────────────────┐
 │ Coverage: 80% (400/500 statements)  │
 ├─────────────────────────────────────┤
-│ models.py          ████████░░ 80%   │
-│ controllers.py     █████████░ 90%   │
-│ wizards.py         ██████░░░░ 60%   │
+│ models.py          ████████░░ 80%   │  ← Cliquable
+│ controllers.py     █████████░ 90%   │  ← Cliquable
+│ wizards.py         ██████░░░░ 60%   │  ← Cliquable
 ├─────────────────────────────────────┤
 │        [Download HTML Report]       │
 └─────────────────────────────────────┘
 ```
+
+### Vue source interactive
+
+En cliquant sur un fichier, une modal s'ouvre avec:
+
+```
+┌─────────────────────────────────────────────┐
+│ models.py                              [X]  │
+├─────────────────────────────────────────────┤
+│   1  from odoo import models, fields        │
+│   2                                         │
+│   3  class MyModel(models.Model):           │
+│  44      _name = 'my.model'                 │
+│  45█     if condition:          ← Rouge     │
+│  46█         do_something()     ← Rouge     │
+│  47█         return True        ← Rouge     │
+│  48                                         │
+│  49      def other_method(self):            │
+│ ...                                         │
+└─────────────────────────────────────────────┘
+```
+
+Les lignes manquantes (non couvertes) sont:
+- Surlignées en rouge avec fond coloré
+- Numéros de ligne en rouge également
+- Parsing des plages (ex: "45-50" → lignes 45, 46, 47, 48, 49, 50)
 
 ## Commandes Docker
 

@@ -109,30 +109,79 @@ frontend/
 
 #### LogConsole.tsx
 ```tsx
-// Console avec filtres et recherche regex
+// Console avec filtres, compteurs et recherche
 interface LogConsoleProps {
   logs: string[];
-  filter?: string;
-  levels?: ('INFO' | 'WARNING' | 'ERROR')[];
+  isRunning: boolean;
 }
+
+// Fonctionnalités:
+// - Compteurs temps réel: warnings (⚠) et errors (✗)
+// - Boutons filtres: afficher uniquement warnings ou erreurs
+// - Filtre texte: recherche dans les logs
+// - Auto-scroll intelligent (désactivable)
+// - Mise en évidence visuelle (fond coloré pour erreurs/warnings)
 ```
 
 #### TestResults.tsx
 ```tsx
-// Liste des résultats avec status badges
-interface TestResultsProps {
-  results: TestResult[];
-  onSelectTest?: (test: TestResult) => void;
+// Liste des résultats avec logs expansibles
+interface TestResult {
+  module: string;
+  test_class: string;
+  test_method: string;
+  status: 'passed' | 'failed' | 'error' | 'running';
+  timestamp?: string;
+  error_message?: string;
+  log_lines?: string[];  // Logs associés au test
 }
+
+// Fonctionnalités:
+// - Filtres cumulatifs par status (passed/failed/error)
+// - Logs expansibles: cliquer sur un test pour voir ses logs
+// - Indicateur ▶/▼ pour tests avec logs
+// - Regroupement par module
+// - Auto-scroll en mode running
 ```
 
 #### CoveragePanel.tsx
 ```tsx
-// Affichage conditionnel si coverage activé
+// Panneau coverage interactif avec vue source
 interface CoveragePanelProps {
-  coverage: CoverageReport | null;
-  visible: boolean;
+  coverage: CoverageData | null;
 }
+
+// Fonctionnalités:
+// - Barre de progression globale
+// - Liste des fichiers avec pourcentage
+// - **Clic sur fichier → ouvre modal avec code source**
+// - Lignes manquantes surlignées en rouge
+// - Support notation plages (ex: "45-50, 120")
+```
+
+#### ModuleSelector.tsx
+```tsx
+// Sélection de modules avec cases à cocher
+interface ModuleSelectorProps {
+  onTagsChange: (tags: string) => void;
+}
+
+// Fonctionnalités:
+// - Liste des modules détectés dans le conteneur
+// - **Tous sélectionnés par défaut**
+// - Génère automatiquement les tags (ex: "/Module1,/Module2")
+// - Boutons "Tout sélectionner" / "Tout désélectionner"
+```
+
+#### TestConfig.tsx
+```tsx
+// Configuration des tests
+// Fonctionnalités:
+// - Test tags (input texte ou via ModuleSelector)
+// - Database name (défaut: odoo)
+// - **HTTP Port configurable** (défaut: 8070)
+// - Coverage toggle
+// - Bouton Run avec état disabled pendant exécution
 ```
 
 ### Hooks personnalisés
@@ -147,6 +196,56 @@ function useWebSocket(url: string) {
   const disconnect = () => { ... };
 
   return { messages, status, send, disconnect };
+}
+```
+
+### Layout Responsive
+
+Le dashboard s'adapte à la taille de l'écran:
+
+#### Grands écrans (≥1280px / xl)
+```
+┌──────────────────────────────────────────────────────┐
+│ Header                                               │
+├──────────┬───────────────────┬───────────────────────┤
+│ Config   │ Console           │ Results               │
+│          │                   │                       │
+│ Module   │ Logs temps réel   │ Tests avec logs       │
+│ Selector │ avec filtres      │ expansibles           │
+│          │                   │                       │
+│          │ ⚠ 5  ✗ 2         │ ✓ 10  ✗ 2  ⚠ 1       │
+└──────────┴───────────────────┴───────────────────────┘
+```
+
+#### Petits écrans (<1280px)
+```
+┌────────────────────────────┐
+│ Header                     │
+├────────────────────────────┤
+│ Config compact (input+btn) │
+├────────────────────────────┤
+│ [Console] [Results] [Cov.] │  ← Tabs
+├────────────────────────────┤
+│                            │
+│    Contenu de l'onglet     │
+│                            │
+└────────────────────────────┘
+```
+
+### Tailles de police adaptatives (4K)
+
+```css
+/* Base */
+html { font-size: 16px; }
+
+/* Full HD+ */
+@media (min-width: 1920px) {
+  html { font-size: 18px; }
+}
+
+/* 4K */
+@media (min-width: 2560px) {
+  html { font-size: 20px; }
 }
 ```
 

@@ -62,16 +62,33 @@ todoo run -c container -t /MyModule --http-port 8071
 
 ### Configuration
 
-1. **Test Tags** - Entrer le tag (ex: `/MyModule`)
+1. **Test Tags** - Entrer le tag (ex: `/MyModule`) ou utiliser le sélecteur de modules
 2. **Database** - Nom de la base (défaut: `odoo`)
-3. **Enable Coverage** - Checkbox pour activer la couverture
+3. **HTTP Port** - Port Odoo (défaut: `8070`, modifiable si conflit)
+4. **Enable Coverage** - Checkbox pour activer la couverture
+
+### Sélecteur de modules
+
+Le composant **ModuleSelector** permet de:
+- Voir tous les modules avec tests détectés
+- Sélectionner/désélectionner avec checkboxes
+- **Tous les modules sont sélectionnés par défaut**
+- Génération automatique des tags
 
 ### Exécution
 
 1. Cliquer sur **"Run Tests"**
 2. Les logs apparaissent en temps réel dans la console
-3. Les tests détectés s'affichent dans l'onglet Results
+3. **Les résultats s'affichent en temps réel** (dès qu'un nouveau test démarre, le précédent est finalisé)
 4. Le status global est mis à jour (Passed/Failed)
+
+### Console de logs
+
+Fonctionnalités:
+- **Compteurs temps réel**: ⚠ warnings, ✗ errors
+- **Filtres**: afficher uniquement warnings ou erreurs
+- **Recherche texte**: filtrer les logs
+- **Auto-scroll**: désactivable manuellement
 
 ### Résultats
 
@@ -81,6 +98,16 @@ Chaque test affiche:
 - **Status** - Badge coloré (passed/failed/error)
 - **Timestamp** - Heure d'exécution
 - **Erreur** - Message d'erreur si applicable
+- **Logs expansibles** - Cliquer sur ▶ pour voir les logs associés au test
+
+### Filtres de résultats
+
+Boutons de filtre cumulatifs:
+- ✓ Passed (vert)
+- ✗ Failed (rouge)
+- ⚠ Error (orange)
+
+Cliquer sur un filtre pour afficher/masquer ce type de résultat.
 
 ## Commande Docker générée
 

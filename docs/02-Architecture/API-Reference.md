@@ -222,6 +222,38 @@ Télécharge le rapport HTML en ZIP.
 - Content-Type: `application/zip`
 - Content-Disposition: `attachment; filename=coverage_report.zip`
 
+#### GET `/api/coverage/source`
+
+Récupère le code source d'un fichier pour affichage avec highlighting des lignes manquantes.
+
+**Query Parameters**
+| Param | Type | Description |
+|-------|------|-------------|
+| `path` | string | Chemin complet du fichier dans le conteneur |
+
+**Request**
+```
+GET /api/coverage/source?path=/mnt/extra-addons/MyModule/models.py
+```
+
+**Response** `200 OK`
+```json
+{
+  "path": "/mnt/extra-addons/MyModule/models.py",
+  "lines": [
+    "from odoo import models, fields",
+    "",
+    "class MyModel(models.Model):",
+    "    _name = 'my.model'",
+    "    ..."
+  ]
+}
+```
+
+**Errors**
+- `400 Bad Request` - Aucun conteneur sélectionné
+- `404 Not Found` - Fichier non trouvé dans le conteneur
+
 ---
 
 ### Export

@@ -16,9 +16,13 @@ flowchart TD
     SAVE_MOD --> CHECK_START
 
     CHECK_START{Test start pattern?<br/>"Starting TestClass.method ..."}
-    CHECK_START -->|Yes| CREATE_TEST[Create TestInfo<br/>Add to pending_tests<br/>Set as current_test]
+    CHECK_START -->|Yes| HAS_CURRENT{current_test exists?}
     CHECK_START -->|No| CHECK_FAIL
-    CREATE_TEST --> RETURN_NONE([Return None])
+
+    HAS_CURRENT -->|Yes| FINALIZE_PREV[Finalize previous test<br/>→ Return TestResult]
+    HAS_CURRENT -->|No| CREATE_TEST
+    FINALIZE_PREV --> CREATE_TEST[Create new TestInfo<br/>Set as current_test]
+    CREATE_TEST --> RETURN_RESULT([Return TestResult or None])
 
     CHECK_FAIL{FAIL pattern?<br/>"FAIL: TestClass.method"}
     CHECK_FAIL -->|Yes| SET_FAILED[Set test status = FAILED<br/>Update current_test]

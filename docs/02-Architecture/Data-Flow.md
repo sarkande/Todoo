@@ -98,10 +98,11 @@ sequenceDiagram
 
         WS->>LP: parse_line(line)
 
-        alt Test détecté
-            LP-->>WS: TestResult
+        alt Nouveau test détecté (Starting...)
+            Note over LP: Finalise le test précédent
+            LP-->>WS: TestResult (test précédent)
             WS-->>F: {type: "test_result", result}
-            F-->>U: Ajoute test dans liste
+            F-->>U: Ajoute test dans liste (temps réel)
         end
 
         WS-->>F: {type: "log", line}
@@ -112,7 +113,8 @@ sequenceDiagram
     DS-->>WS: Stream terminé
 
     WS->>LP: finalize()
-    LP-->>WS: [TestResult final]
+    LP-->>WS: [TestResult dernier test]
+    Note over LP: Seul le dernier test en cours
 
     WS->>WS: Calcule summary
     WS-->>F: {type: "complete", status, summary}
