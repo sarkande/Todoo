@@ -25,8 +25,7 @@ dev = [
 ]
 
 [project.scripts]
-todoo = "odoo_test_runner.cli:main"
-todoo-beta = "odoo_test_runner.cli:main_beta"
+todoo = "odoo_test_runner.cli:main_beta"
 
 [tool.setuptools.packages.find]
 where = ["."]
