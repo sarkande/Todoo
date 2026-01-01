@@ -13,6 +13,7 @@ class TestInfo:
     status: TestStatus = TestStatus.PASSED  # Assume passed until we see FAIL/ERROR
     error_message: str = ""
     log_lines: list = field(default_factory=list)
+    in_traceback: bool = False  # Are we currently parsing a traceback?
 
 
 class LogParser:
@@ -40,6 +41,10 @@ class LogParser:
         "error": re.compile(
             r"ERROR:\s+(\w+)\.(\w+)"
         ),
+        # Traceback start
+        "traceback_start": re.compile(
+            r"Traceback \(most recent call last\):"
+        ),
         # AssertionError: message
         "assertion_error": re.compile(
             r"AssertionError:\s*(.+)"
@@ -49,9 +54,18 @@ class LogParser:
         "other_error": re.compile(
             r"(?:[\w.]+\.)?(\w+Error):\s*(.+)"
         ),
+        # psycopg2 errors: UndefinedTable, IntegrityError, UniqueViolation, etc.
+        "psycopg2_error": re.compile(
+            r"psycopg2\.errors\.(\w+):\s*(.+)"
+        ),
         # Exceptions without Error suffix: AccessDenied, UserError, Violation, etc.
         "exception": re.compile(
             r"(?:[\w.]+\.)?(\w+(?:Denied|Exception|Warning|Violation)):\s*(.+)"
+        ),
+        # Generic exception pattern for end of traceback
+        # Matches: ClassName: message or module.ClassName: message
+        "generic_exception": re.compile(
+            r"^(?:[\w.]+\.)?([A-Z]\w+):\s+(.+)$"
         ),
         # Summary: X failed, Y error(s) of Z tests
         "summary": re.compile(
@@ -85,12 +99,16 @@ class LogParser:
         if module_match:
             self.current_module = module_match.group(1)
 
-        # Check for test start
+        # Check for test start - this ends any current traceback
         start_match = self.PATTERNS["test_start"].search(line)
         if start_match:
             test_class = start_match.group(1)
             test_method = start_match.group(2)
             key = f"{test_class}.{test_method}"
+
+            # End traceback mode for previous test
+            if self.current_test:
+                self.current_test.in_traceback = False
 
             # Create new test info
             self.pending_tests[key] = TestInfo(
@@ -129,19 +147,38 @@ class LogParser:
                 self.current_test = self.pending_tests[key]
             return None
 
+        # Check for traceback start
+        if self.PATTERNS["traceback_start"].search(line):
+            if self.current_test:
+                self.current_test.in_traceback = True
+                self.current_test.log_lines.append(line)
+            return None
+
+        # Check for psycopg2 errors (database errors like UndefinedTable)
+        psycopg2_match = self.PATTERNS["psycopg2_error"].search(line)
+        if psycopg2_match and self.current_test:
+            error_type = psycopg2_match.group(1)
+            error_msg = psycopg2_match.group(2)
+            self.current_test.error_message = f"{error_type}: {error_msg}"
+            self.current_test.in_traceback = False
+            self.current_test.log_lines.append(line)
+            return None
+
         # Check for AssertionError (extract message)
         assertion_match = self.PATTERNS["assertion_error"].search(line)
         if assertion_match and self.current_test:
             self.current_test.error_message = f"AssertionError: {assertion_match.group(1)}"
+            self.current_test.in_traceback = False
             self.current_test.log_lines.append(line)
             return None
 
-        # Check for other errors
+        # Check for other errors (ending in Error)
         other_error_match = self.PATTERNS["other_error"].search(line)
         if other_error_match and self.current_test and not self.current_test.error_message:
             error_type = other_error_match.group(1)
             error_msg = other_error_match.group(2)
             self.current_test.error_message = f"{error_type}: {error_msg}"
+            self.current_test.in_traceback = False
             self.current_test.log_lines.append(line)
             return None
 
@@ -151,8 +188,22 @@ class LogParser:
             exc_type = exception_match.group(1)
             exc_msg = exception_match.group(2)
             self.current_test.error_message = f"{exc_type}: {exc_msg}"
+            self.current_test.in_traceback = False
             self.current_test.log_lines.append(line)
             return None
+
+        # If we're in a traceback and see a generic exception pattern, capture it
+        if self.current_test and self.current_test.in_traceback and not self.current_test.error_message:
+            generic_match = self.PATTERNS["generic_exception"].search(line)
+            if generic_match:
+                exc_type = generic_match.group(1)
+                exc_msg = generic_match.group(2)
+                # Don't capture log lines that look like exceptions (e.g., "INFO: something")
+                if exc_type not in ("INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL"):
+                    self.current_test.error_message = f"{exc_type}: {exc_msg}"
+                    self.current_test.in_traceback = False
+                    self.current_test.log_lines.append(line)
+                    return None
 
         # Check for summary line - this means all tests are done
         summary_match = self.PATTERNS["summary"].search(line)

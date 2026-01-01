@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from .models import Container, TestParams, TestRun, TestStatus, SelectContainerRequest
 from .docker_service import (
     list_containers, get_container_by_id, run_tests_stream, list_modules_with_tests,
-    get_coverage_report, generate_coverage_html, CoverageResult
+    get_coverage_report, generate_coverage_html, ensure_coverage_installed, CoverageResult
 )
 from .log_parser import LogParser, extract_summary
 from . import exporters
@@ -231,6 +231,20 @@ async def websocket_run_tests(websocket: WebSocket):
             })
             await websocket.close()
             return
+
+        # Ensure coverage is installed if needed
+        if params.with_coverage:
+            await websocket.send_json({
+                "type": "log",
+                "line": "[Installing coverage if needed...]"
+            })
+            if not ensure_coverage_installed(state.current_container.name):
+                await websocket.send_json({
+                    "type": "error",
+                    "message": "Failed to install coverage in container"
+                })
+                await websocket.close()
+                return
 
         # Create new test run
         run_id = str(uuid.uuid4())[:8]

@@ -113,6 +113,11 @@
                                         class="w-full px-3 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-sm">
                                 </div>
                             </div>
+                            <label class="flex items-center gap-2 p-2 bg-gray-700 rounded cursor-pointer hover:bg-gray-600 transition">
+                                <input type="checkbox" id="with-coverage" class="w-4 h-4 rounded bg-gray-600 border-gray-500 text-blue-500">
+                                <span class="text-sm">Enable Coverage</span>
+                                <span class="text-xs text-gray-400">(slower)</span>
+                            </label>
                             <button type="submit" id="run-btn"
                                 class="w-full px-4 py-2.5 bg-green-600 hover:bg-green-700 rounded-lg font-semibold transition flex items-center justify-center gap-2">
                                 <span>▶</span> Run Tests
@@ -227,6 +232,7 @@
         let logsExpanded = false;
         let currentFilter = 'all';
         let logCount = 0;
+        let coverageEnabled = false;
 
         document.addEventListener('DOMContentLoaded', loadContainers);
 
@@ -479,12 +485,14 @@
         });
 
         function runTests() {
+            coverageEnabled = document.getElementById('with-coverage').checked;
             const params = {
                 test_tags: document.getElementById('test-tags').value,
                 db_name: document.getElementById('db-name').value,
                 db_host: document.getElementById('db-host').value,
                 db_password: document.getElementById('db-password').value,
-                http_port: parseInt(document.getElementById('http-port').value)
+                http_port: parseInt(document.getElementById('http-port').value),
+                with_coverage: coverageEnabled
             };
 
             // Reset
@@ -538,7 +546,11 @@
                     status.className = `px-3 py-1 rounded-full text-sm font-medium ${data.status === 'passed' ? 'bg-green-600' : 'bg-red-600'}`;
                     updateCounts(data.summary.total, data.summary.passed, data.summary.failed, data.summary.errors);
                     document.getElementById('export-buttons').classList.remove('hidden');
-                    loadCoverage();
+                    if (coverageEnabled) {
+                        loadCoverage();
+                    } else {
+                        document.getElementById('coverage-content').innerHTML = '<div class="text-gray-500 text-center py-8">Coverage not enabled for this run</div>';
+                    }
                     break;
                 case 'error':
                     addLog(`[Error] ${data.message}`, 'error');

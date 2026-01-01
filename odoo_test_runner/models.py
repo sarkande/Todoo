@@ -25,6 +25,7 @@ class TestParams(BaseModel):
     db_host: str = "db"
     db_password: str = "odoo"
     http_port: int = 8070
+    with_coverage: bool = False
 
 
 class TestResult(BaseModel):

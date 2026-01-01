@@ -160,11 +160,9 @@ def build_test_command(params: TestParams) -> list[str]:
         "-d", params.db_name,
         "--db_host", params.db_host,
         "--db_password", params.db_password,
-        "--test-enable",
-        "--log-level=test",
+        "--test-tags", params.test_tags,
         "--stop-after-init",
-        f"--http-port={params.http_port}",
-        "--test-tags", params.test_tags
+        f"--http-port={params.http_port}"
     ]
 
 
@@ -173,7 +171,15 @@ async def run_tests_stream(
     params: TestParams
 ) -> AsyncGenerator[str, None]:
     """Run tests in a Docker container and stream output line by line."""
-    cmd = build_test_command(params)
+    if params.with_coverage:
+        # Extract first module name from test_tags for coverage source
+        first_tag = params.test_tags.split(',')[0]
+        module_name = first_tag.lstrip('/').split(':')[0]
+        module_path = f"/mnt/extra-addons/{module_name}"
+        cmd = build_coverage_command(params, module_path)
+    else:
+        cmd = build_test_command(params)
+
     docker_cmd = ["docker", "exec", container_name] + cmd
 
     process = await asyncio.create_subprocess_exec(
