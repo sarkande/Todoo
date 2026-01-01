@@ -20,9 +20,10 @@ dependencies = [
 
 [project.scripts]
 todoo = "odoo_test_runner.run:main"
+todoo-beta = "odoo_test_runner.run:main_beta"
 
 [tool.setuptools.packages.find]
 where = ["."]
 
 [tool.setuptools.package-data]
-odoo_test_runner = ["static/*", "templates/*"]
+odoo_test_runner = ["static/*", "static-v2/**/*", "templates/*"]

@@ -13,10 +13,14 @@ import sys
 import asyncio
 
 
-def run_server(host: str, port: int, use_ngrok: bool = False):
+def run_server(host: str, port: int, use_ngrok: bool = False, use_v2: bool = False):
     """Start the FastAPI web server."""
     import uvicorn
-    from .app import app
+
+    if use_v2:
+        from .app_v2 import app_v2 as app
+    else:
+        from .app import app
 
     ngrok_url = None
     if use_ngrok:
@@ -315,6 +319,77 @@ Examples:
     else:
         host = '0.0.0.0' if (args.public or args.ngrok) else args.host
         run_server(host, args.port, use_ngrok=args.ngrok)
+
+
+def main_beta():
+    """Entry point for todoo-beta (v2 frontend)."""
+    parser = argparse.ArgumentParser(
+        description='Odoo Test Runner v2 (Beta) - Next.js Frontend',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  todoo-beta                                   # Start web server with v2 UI
+  todoo-beta -N                                # Start with ngrok tunnel
+  todoo-beta --cli -c odoo -t /MyModule        # Run tests in CLI mode
+        """
+    )
+
+    # Server mode options
+    parser.add_argument('--host', default='127.0.0.1',
+                        help='Server host (default: 127.0.0.1)')
+    parser.add_argument('-P', '--public', action='store_true',
+                        help='Listen on all interfaces (0.0.0.0)')
+    parser.add_argument('-N', '--ngrok', action='store_true',
+                        help='Expose via ngrok tunnel (includes -P)')
+    parser.add_argument('--port', type=int, default=8080,
+                        help='Server port (default: 8080)')
+
+    # CLI mode options (same as main)
+    parser.add_argument('--cli', action='store_true',
+                        help='Run in CLI mode (no web server)')
+    parser.add_argument('-c', '--container',
+                        help='Docker container name or ID')
+    parser.add_argument('-t', '--test-tags',
+                        help='Test tags (e.g., /ModuleName)')
+    parser.add_argument('--db-name', default='odoo',
+                        help='Database name (default: odoo)')
+    parser.add_argument('--db-host', default='db',
+                        help='Database host (default: db)')
+    parser.add_argument('--db-password', default='odoo',
+                        help='Database password (default: odoo)')
+    parser.add_argument('--http-port', type=int, default=8070,
+                        help='Odoo HTTP port (default: 8070)')
+    parser.add_argument('--export', choices=['json', 'csv', 'html', 'pdf'],
+                        help='Export format for results')
+    parser.add_argument('-v', '--verbose', action='store_true',
+                        help='Show full Odoo logs (verbose mode)')
+    parser.add_argument('-C', '--coverage', action='store_true',
+                        help='Run tests with coverage report')
+    parser.add_argument('--coverage-html', metavar='DIR',
+                        help='Export HTML coverage report to directory')
+
+    args = parser.parse_args()
+
+    if args.cli:
+        if not args.container:
+            parser.error('--container is required in CLI mode')
+        if not args.test_tags:
+            parser.error('--test-tags is required in CLI mode')
+        run_cli(
+            container=args.container,
+            test_tags=args.test_tags,
+            db_name=args.db_name,
+            db_host=args.db_host,
+            db_password=args.db_password,
+            http_port=args.http_port,
+            export_format=args.export,
+            verbose=args.verbose,
+            with_coverage=args.coverage or args.coverage_html,
+            coverage_html_dir=args.coverage_html
+        )
+    else:
+        host = '0.0.0.0' if (args.public or args.ngrok) else args.host
+        run_server(host, args.port, use_ngrok=args.ngrok, use_v2=True)
 
 
 if __name__ == '__main__':

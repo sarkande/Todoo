@@ -32,3 +32,11 @@ ENV/
 
 test_results.*
 .claude/
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Static v2 (built from frontend)
+odoo_test_runner/static-v2/

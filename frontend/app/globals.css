@@ -1,0 +1,222 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Import fonts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+/* Base styles */
+:root {
+  --neon-cyan: #00f0ff;
+  --neon-magenta: #ff00ff;
+  --neon-violet: #8b00ff;
+  --neon-green: #00ff88;
+  --neon-red: #ff0055;
+  --surface-dark: #0a0a0f;
+  --surface-default: #1a1a2e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-surface-dark text-white font-sans;
+  background-image:
+    radial-gradient(ellipse at top, rgba(139, 0, 255, 0.1) 0%, transparent 50%),
+    radial-gradient(ellipse at bottom, rgba(0, 240, 255, 0.05) 0%, transparent 50%);
+  min-height: 100vh;
+}
+
+/* Cyber grid background */
+.cyber-grid {
+  background-size: 40px 40px;
+  background-image:
+    linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+}
+
+/* Neon text effects */
+.neon-text-cyan {
+  color: var(--neon-cyan);
+  text-shadow:
+    0 0 10px rgba(0, 240, 255, 0.8),
+    0 0 20px rgba(0, 240, 255, 0.5),
+    0 0 40px rgba(0, 240, 255, 0.3);
+}
+
+.neon-text-magenta {
+  color: var(--neon-magenta);
+  text-shadow:
+    0 0 10px rgba(255, 0, 255, 0.8),
+    0 0 20px rgba(255, 0, 255, 0.5),
+    0 0 40px rgba(255, 0, 255, 0.3);
+}
+
+.neon-text-green {
+  color: var(--neon-green);
+  text-shadow:
+    0 0 10px rgba(0, 255, 136, 0.8),
+    0 0 20px rgba(0, 255, 136, 0.5);
+}
+
+.neon-text-red {
+  color: var(--neon-red);
+  text-shadow:
+    0 0 10px rgba(255, 0, 85, 0.8),
+    0 0 20px rgba(255, 0, 85, 0.5);
+}
+
+/* Neon border effects */
+.neon-border {
+  @apply border border-neon-cyan/30;
+  box-shadow:
+    0 0 10px rgba(0, 240, 255, 0.1),
+    inset 0 0 10px rgba(0, 240, 255, 0.05);
+}
+
+.neon-border-magenta {
+  @apply border border-neon-magenta/30;
+  box-shadow:
+    0 0 10px rgba(255, 0, 255, 0.1),
+    inset 0 0 10px rgba(255, 0, 255, 0.05);
+}
+
+/* Glass effect */
+.glass {
+  @apply bg-surface/80 backdrop-blur-md;
+}
+
+/* Glow button */
+.btn-glow {
+  @apply relative overflow-hidden;
+  transition: all 0.3s ease;
+}
+
+.btn-glow::before {
+  content: '';
+  @apply absolute inset-0 opacity-0;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.2), transparent);
+  transition: opacity 0.3s ease;
+}
+
+.btn-glow:hover::before {
+  @apply opacity-100;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* Scan line effect */
+.scan-line::after {
+  content: '';
+  @apply absolute inset-x-0 h-px bg-neon-cyan/20;
+  animation: scan-line 8s linear infinite;
+}
+
+/* Console styling */
+.console {
+  @apply font-mono text-sm bg-surface-darker rounded-lg p-4 overflow-auto;
+  max-height: 400px;
+}
+
+.console-line {
+  @apply py-0.5;
+}
+
+.console-line.info {
+  @apply text-gray-400;
+}
+
+.console-line.error {
+  @apply text-neon-red;
+}
+
+.console-line.warning {
+  @apply text-neon-yellow;
+}
+
+.console-line.success {
+  @apply text-neon-green;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-surface-dark;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-surface-light rounded-full;
+  border: 2px solid transparent;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-neon-cyan/50;
+}
+
+/* Focus styles */
+:focus-visible {
+  @apply outline-none ring-2 ring-neon-cyan/50 ring-offset-2 ring-offset-surface-dark;
+}
+
+/* Selection */
+::selection {
+  @apply bg-neon-cyan/30 text-white;
+}
+
+/* Status badges */
+.badge-passed {
+  @apply bg-neon-green/20 text-neon-green border border-neon-green/30;
+}
+
+.badge-failed {
+  @apply bg-neon-red/20 text-neon-red border border-neon-red/30;
+}
+
+.badge-error {
+  @apply bg-neon-orange/20 text-neon-orange border border-neon-orange/30;
+}
+
+.badge-running {
+  @apply bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30;
+  animation: glow-pulse 2s ease-in-out infinite;
+}
+
+/* Tab styles */
+.tab-item {
+  @apply px-4 py-2 text-gray-400 hover:text-white transition-colors relative;
+}
+
+.tab-item.active {
+  @apply text-neon-cyan;
+}
+
+.tab-item.active::after {
+  content: '';
+  @apply absolute bottom-0 left-0 right-0 h-0.5 bg-neon-cyan;
+  box-shadow: 0 0 10px var(--neon-cyan);
+}
+
+/* Card hover effect */
+.card-hover {
+  @apply transition-all duration-300;
+}
+
+.card-hover:hover {
+  @apply transform -translate-y-1;
+  box-shadow:
+    0 10px 40px rgba(0, 240, 255, 0.1),
+    0 0 20px rgba(0, 240, 255, 0.05);
+}
