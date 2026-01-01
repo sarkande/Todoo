@@ -11,11 +11,51 @@ type LogLevel = 'error' | 'warning' | 'success' | 'info'
 type FilterLevel = 'all' | 'warnings' | 'errors'
 
 function classifyLine(line: string): LogLevel {
+  // Detect Odoo log format: "2026-01-01 18:23:26,775 1709 INFO odoo ..."
+  // The log level is the 4th field (after date, time, PID)
+  const odooLogMatch = line.match(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2},\d+\s+\d+\s+(INFO|WARNING|ERROR|DEBUG)\s+/)
+
+  if (odooLogMatch) {
+    const logLevel = odooLogMatch[1]
+    if (logLevel === 'ERROR') {
+      return 'error'
+    }
+    if (logLevel === 'WARNING') {
+      return 'warning'
+    }
+    // For INFO logs, check if it's a "Starting" message (success) or contains actual error content
+    // But ignore test names that contain "fail" or "warning"
+    const messageAfterLevel = line.substring(odooLogMatch[0].length)
+
+    // Check for test result summary: "X failed, Y error(s) of Z tests"
+    const testSummaryMatch = messageAfterLevel.match(/(\d+)\s*failed,\s*(\d+)\s*error\(s\)\s*of\s*(\d+)\s*tests/)
+    if (testSummaryMatch) {
+      const failed = parseInt(testSummaryMatch[1], 10)
+      const errors = parseInt(testSummaryMatch[2], 10)
+      if (failed === 0 && errors === 0) {
+        return 'success'
+      }
+      return 'error'
+    }
+
+    if (messageAfterLevel.includes('Starting ') || messageAfterLevel.includes('passed') || messageAfterLevel.includes('success')) {
+      return 'success'
+    }
+    // Check for actual error indicators in the message content (not test names)
+    // Look for patterns like "FAIL:" or "ERROR:" or traceback
+    if (/\bFAIL[:\s]|Traceback|Exception:/i.test(messageAfterLevel)) {
+      return 'error'
+    }
+    return 'info'
+  }
+
+  // Fallback for non-Odoo log lines
   const lower = line.toLowerCase()
-  if (lower.includes('error') || lower.includes('fail') || lower.includes('traceback')) {
+  // Check for explicit error markers (not just the word in any context)
+  if (/\berror[:\s]|\bfail[:\s]|traceback|exception:/i.test(line)) {
     return 'error'
   }
-  if (lower.includes('warning') || lower.includes('warn')) {
+  if (/\bwarning[:\s]|\bwarn[:\s]/i.test(line)) {
     return 'warning'
   }
   if (lower.includes('passed') || lower.includes('success') || lower.includes('starting')) {
