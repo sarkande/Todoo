@@ -93,10 +93,6 @@ export default function Home() {
         />
       </div>
 
-      {/* Footer */}
-      <div className="mt-12 text-gray-500 text-sm">
-        <span className="text-neon-violet">Neon Glow</span> theme powered by Next.js + Tailwind
-      </div>
     </div>
   )
 }
