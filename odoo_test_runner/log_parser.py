@@ -85,6 +85,18 @@ class LogParser:
         self.pending_tests: dict[str, TestInfo] = {}  # key: "Class.method"
         self.summary: dict = {}
 
+    def _finalize_test(self, test_info: TestInfo) -> TestResult:
+        """Convert a TestInfo to a TestResult."""
+        return TestResult(
+            module=test_info.module,
+            test_class=test_info.test_class,
+            test_method=test_info.test_method,
+            status=test_info.status,
+            timestamp=test_info.timestamp if test_info.timestamp else None,
+            error_message=test_info.error_message if test_info.error_message else None,
+            log_lines=test_info.log_lines
+        )
+
     def parse_line(self, line: str) -> TestResult | None:
         """Parse a single log line. Returns a TestResult when a test is complete."""
         result = None
@@ -99,16 +111,21 @@ class LogParser:
         if module_match:
             self.current_module = module_match.group(1)
 
-        # Check for test start - this ends any current traceback
+        # Check for test start - this ends any current traceback AND finalizes previous test
         start_match = self.PATTERNS["test_start"].search(line)
         if start_match:
             test_class = start_match.group(1)
             test_method = start_match.group(2)
             key = f"{test_class}.{test_method}"
 
-            # End traceback mode for previous test
+            # Finalize previous test if any (emit result in real-time)
             if self.current_test:
                 self.current_test.in_traceback = False
+                prev_key = f"{self.current_test.test_class}.{self.current_test.test_method}"
+                if prev_key in self.pending_tests:
+                    result = self._finalize_test(self.pending_tests[prev_key])
+                    self.results.append(result)
+                    del self.pending_tests[prev_key]
 
             # Create new test info
             self.pending_tests[key] = TestInfo(
@@ -119,7 +136,7 @@ class LogParser:
                 log_lines=[line]
             )
             self.current_test = self.pending_tests[key]
-            return None
+            return result
 
         # Check for FAIL
         fail_match = self.PATTERNS["fail"].search(line)
@@ -223,21 +240,16 @@ class LogParser:
         return None
 
     def finalize(self) -> list[TestResult]:
-        """Finalize parsing and return all test results."""
-        # Convert all pending tests to results
+        """Finalize parsing and return remaining test results (not yet emitted)."""
+        # Convert remaining pending tests to results
+        remaining = []
         for key, test_info in self.pending_tests.items():
-            result = TestResult(
-                module=test_info.module,
-                test_class=test_info.test_class,
-                test_method=test_info.test_method,
-                status=test_info.status,
-                timestamp=test_info.timestamp if test_info.timestamp else None,
-                error_message=test_info.error_message if test_info.error_message else None,
-                log_lines=test_info.log_lines
-            )
+            result = self._finalize_test(test_info)
             self.results.append(result)
+            remaining.append(result)
 
-        return self.results
+        self.pending_tests.clear()
+        return remaining
 
     def get_summary(self) -> dict:
         """Get the parsed summary."""

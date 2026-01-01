@@ -214,6 +214,30 @@ async def get_coverage_html():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/api/coverage/source")
+async def get_coverage_source(path: str):
+    """Get source code of a file for coverage viewing."""
+    if not state.current_container:
+        raise HTTPException(status_code=400, detail="No container selected")
+
+    try:
+        result = subprocess.run(
+            ["docker", "exec", state.current_container.name, "cat", path],
+            capture_output=True, text=True
+        )
+
+        if result.returncode != 0:
+            raise HTTPException(status_code=404, detail=f"File not found: {path}")
+
+        lines = result.stdout.split('\n')
+        return {"path": path, "lines": lines}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.websocket("/ws/run-tests")
 async def websocket_run_tests(websocket: WebSocket):
     """WebSocket endpoint for running tests with real-time log streaming."""

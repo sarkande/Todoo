@@ -3,6 +3,8 @@ interface TestConfigProps {
   setTestTags: (value: string) => void
   dbName: string
   setDbName: (value: string) => void
+  httpPort: number
+  setHttpPort: (value: number) => void
   withCoverage: boolean
   setWithCoverage: (value: boolean) => void
   onRun: () => void
@@ -14,6 +16,8 @@ export default function TestConfig({
   setTestTags,
   dbName,
   setDbName,
+  httpPort,
+  setHttpPort,
   withCoverage,
   setWithCoverage,
   onRun,
@@ -62,6 +66,27 @@ export default function TestConfig({
                      focus:border-neon-cyan focus:ring-1 focus:ring-neon-cyan/50
                      disabled:opacity-50 disabled:cursor-not-allowed transition-all"
         />
+      </div>
+
+      {/* Odoo HTTP Port */}
+      <div className="mb-4">
+        <label className="block text-sm text-gray-400 mb-2">
+          Odoo HTTP Port
+        </label>
+        <input
+          type="number"
+          value={httpPort}
+          onChange={(e) => setHttpPort(parseInt(e.target.value) || 8070)}
+          placeholder="8070"
+          disabled={isRunning}
+          className="w-full px-4 py-3 bg-surface-dark border border-surface-light rounded-lg
+                     text-white placeholder-gray-500 font-mono text-sm
+                     focus:border-neon-cyan focus:ring-1 focus:ring-neon-cyan/50
+                     disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+        />
+        <p className="mt-1 text-xs text-gray-500">
+          Port for Odoo test server (avoid conflicts with running instance)
+        </p>
       </div>
 
       {/* Coverage toggle */}

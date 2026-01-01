@@ -1,13 +1,16 @@
 'use client'
 
-import { useRef, useEffect, useState } from 'react'
+import { useRef, useEffect, useState, useMemo } from 'react'
 
 interface LogConsoleProps {
   logs: string[]
   isRunning: boolean
 }
 
-function classifyLine(line: string): 'error' | 'warning' | 'success' | 'info' {
+type LogLevel = 'error' | 'warning' | 'success' | 'info'
+type FilterLevel = 'all' | 'warnings' | 'errors'
+
+function classifyLine(line: string): LogLevel {
   const lower = line.toLowerCase()
   if (lower.includes('error') || lower.includes('fail') || lower.includes('traceback')) {
     return 'error'
@@ -24,7 +27,20 @@ function classifyLine(line: string): 'error' | 'warning' | 'success' | 'info' {
 export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [autoScroll, setAutoScroll] = useState(true)
-  const [filter, setFilter] = useState('')
+  const [textFilter, setTextFilter] = useState('')
+  const [levelFilter, setLevelFilter] = useState<FilterLevel>('all')
+
+  // Count warnings and errors
+  const counts = useMemo(() => {
+    let warnings = 0
+    let errors = 0
+    logs.forEach(line => {
+      const level = classifyLine(line)
+      if (level === 'warning') warnings++
+      if (level === 'error') errors++
+    })
+    return { warnings, errors }
+  }, [logs])
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -33,7 +49,6 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
     }
   }, [logs, autoScroll])
 
-  // Handle scroll to detect manual scrolling
   const handleScroll = () => {
     if (!containerRef.current) return
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current
@@ -42,34 +57,77 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
   }
 
   // Filter logs
-  const filteredLogs = filter
-    ? logs.filter(line => line.toLowerCase().includes(filter.toLowerCase()))
-    : logs
+  const filteredLogs = useMemo(() => {
+    return logs.filter(line => {
+      // Text filter
+      if (textFilter && !line.toLowerCase().includes(textFilter.toLowerCase())) {
+        return false
+      }
+      // Level filter
+      if (levelFilter === 'warnings') {
+        const level = classifyLine(line)
+        return level === 'warning'
+      }
+      if (levelFilter === 'errors') {
+        const level = classifyLine(line)
+        return level === 'error'
+      }
+      return true
+    })
+  }, [logs, textFilter, levelFilter])
 
   return (
     <div className="flex flex-col h-full bg-surface rounded-xl border border-surface-light overflow-hidden">
       {/* Toolbar */}
-      <div className="flex items-center gap-4 px-4 py-2 border-b border-surface-light bg-surface-dark/50">
+      <div className="flex items-center gap-2 xl:gap-4 px-3 xl:px-4 py-2 border-b border-surface-light bg-surface-dark/50 flex-shrink-0 flex-wrap">
         <input
           type="text"
-          placeholder="Filter logs..."
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="flex-1 px-3 py-1.5 bg-surface-dark border border-surface-light rounded
-                     text-sm text-white placeholder-gray-500
+          placeholder="Filter..."
+          value={textFilter}
+          onChange={(e) => setTextFilter(e.target.value)}
+          className="flex-1 min-w-32 px-3 py-1.5 xl:py-2 bg-surface-dark border border-surface-light rounded
+                     text-sm xl:text-base text-white placeholder-gray-500
                      focus:border-neon-cyan focus:ring-1 focus:ring-neon-cyan/50"
         />
+
+        {/* Level filter buttons */}
+        <div className="flex gap-1">
+          <button
+            onClick={() => setLevelFilter(levelFilter === 'warnings' ? 'all' : 'warnings')}
+            className={`px-2 py-1 xl:px-3 xl:py-1.5 text-xs xl:text-sm rounded transition-colors
+                       ${levelFilter === 'warnings'
+                         ? 'bg-neon-yellow/30 text-neon-yellow ring-1 ring-neon-yellow'
+                         : counts.warnings > 0
+                           ? 'bg-neon-yellow/10 text-neon-yellow hover:bg-neon-yellow/20'
+                           : 'bg-surface-light text-gray-500'}`}
+          >
+            ⚠ {counts.warnings}
+          </button>
+          <button
+            onClick={() => setLevelFilter(levelFilter === 'errors' ? 'all' : 'errors')}
+            className={`px-2 py-1 xl:px-3 xl:py-1.5 text-xs xl:text-sm rounded transition-colors
+                       ${levelFilter === 'errors'
+                         ? 'bg-neon-red/30 text-neon-red ring-1 ring-neon-red'
+                         : counts.errors > 0
+                           ? 'bg-neon-red/10 text-neon-red hover:bg-neon-red/20'
+                           : 'bg-surface-light text-gray-500'}`}
+          >
+            ✗ {counts.errors}
+          </button>
+        </div>
+
         <button
           onClick={() => setAutoScroll(!autoScroll)}
-          className={`px-3 py-1.5 text-sm rounded transition-colors
+          className={`px-2 py-1 xl:px-3 xl:py-1.5 text-xs xl:text-sm rounded transition-colors whitespace-nowrap
                      ${autoScroll
                        ? 'bg-neon-cyan/20 text-neon-cyan'
                        : 'bg-surface-light text-gray-400 hover:text-white'}`}
         >
-          Auto-scroll {autoScroll ? 'ON' : 'OFF'}
+          Auto {autoScroll ? 'ON' : 'OFF'}
         </button>
-        <span className="text-xs text-gray-500">
-          {filteredLogs.length} / {logs.length} lines
+
+        <span className="text-xs xl:text-sm text-gray-500 hidden sm:inline">
+          {filteredLogs.length}/{logs.length}
         </span>
       </div>
 
@@ -77,7 +135,7 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-auto p-4 font-mono text-sm"
+        className="flex-1 overflow-auto p-3 xl:p-4 font-mono"
       >
         {filteredLogs.length === 0 ? (
           <div className="text-gray-500 text-center py-8">
@@ -86,8 +144,10 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
                 <span className="animate-pulse">●</span>
                 Waiting for output...
               </span>
-            ) : (
+            ) : logs.length === 0 ? (
               'No logs yet. Run tests to see output.'
+            ) : (
+              'No logs match the current filter.'
             )}
           </div>
         ) : (
@@ -96,7 +156,11 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
             return (
               <div
                 key={idx}
-                className={`console-line ${lineClass} whitespace-pre-wrap break-all`}
+                className={`console-line whitespace-pre-wrap break-all
+                  ${lineClass === 'error' ? 'text-neon-red bg-neon-red/5 -mx-3 xl:-mx-4 px-3 xl:px-4' : ''}
+                  ${lineClass === 'warning' ? 'text-neon-yellow bg-neon-yellow/5 -mx-3 xl:-mx-4 px-3 xl:px-4' : ''}
+                  ${lineClass === 'success' ? 'text-neon-green' : ''}
+                  ${lineClass === 'info' ? 'text-gray-400' : ''}`}
               >
                 {line}
               </div>
@@ -105,7 +169,7 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
         )}
 
         {/* Running indicator */}
-        {isRunning && (
+        {isRunning && logs.length > 0 && (
           <div className="console-line text-neon-cyan animate-pulse mt-2">
             ● Running...
           </div>

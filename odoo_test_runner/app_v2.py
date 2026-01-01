@@ -12,7 +12,7 @@ from .app import (
     state, lifespan,
     get_containers, select_container, get_current_container, clear_current_container,
     get_modules, get_results, get_results_summary, export_results,
-    get_coverage, get_coverage_html, websocket_run_tests
+    get_coverage, get_coverage_html, get_coverage_source, websocket_run_tests
 )
 
 # Create v2 app
@@ -56,4 +56,5 @@ app_v2.get("/api/results/summary")(get_results_summary)
 app_v2.get("/api/export/{format}")(export_results)
 app_v2.get("/api/coverage")(get_coverage)
 app_v2.get("/api/coverage/html")(get_coverage_html)
+app_v2.get("/api/coverage/source")(get_coverage_source)
 app_v2.websocket("/ws/run-tests")(websocket_run_tests)
