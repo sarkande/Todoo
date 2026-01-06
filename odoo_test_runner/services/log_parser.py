@@ -20,6 +20,9 @@ class TestInfo:
     in_traceback: bool = False
     duration_ms: float | None = None
     queries: int | None = None
+    # Track ERROR/WARNING logs during test execution
+    error_log_count: int = 0
+    warning_log_count: int = 0
 
 
 class LogParser:
@@ -39,6 +42,8 @@ class LogParser:
         "generic_exception": re.compile(r"^(?:[\w.]+\.)?([A-Z]\w+):\s+(.+)$"),
         "summary": re.compile(r"(\d+)\s+failed,\s+(\d+)\s+error\(s?\)\s+of\s+(\d+)\s+tests"),
         "test_stats": re.compile(r"(\w+):\s+(\d+)\s+tests?\s+([\d.]+)s\s+(\d+)\s+queries"),
+        # Odoo log level pattern: "2026-01-01 18:23:26,775 1709 ERROR odoo ..."
+        "odoo_log_level": re.compile(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2},\d+\s+\d+\s+(ERROR|WARNING)\s+odoo\s"),
     }
 
     def __init__(self):
@@ -68,7 +73,9 @@ class LogParser:
             duration_ms=duration_ms,
             queries=test_info.queries,
             error_message=test_info.error_message if test_info.error_message else None,
-            log_lines=test_info.log_lines
+            log_lines=test_info.log_lines,
+            error_log_count=test_info.error_log_count,
+            warning_log_count=test_info.warning_log_count
         )
 
     def parse_line(self, line: str) -> TestResult | None:
@@ -87,6 +94,15 @@ class LogParser:
         # Count SQL queries (detect sql_db lines)
         if "odoo.sql_db" in line or "execute query" in line.lower():
             self.query_count += 1
+
+        # Count ERROR/WARNING log lines during test execution
+        log_level_match = self.PATTERNS["odoo_log_level"].search(line)
+        if log_level_match and self.current_test:
+            level = log_level_match.group(1)
+            if level == "ERROR":
+                self.current_test.error_log_count += 1
+            elif level == "WARNING":
+                self.current_test.warning_log_count += 1
 
         # Extract module
         module_match = self.PATTERNS["module_extract"].search(line)

@@ -67,11 +67,13 @@ async def run_tests_stream(
     from .coverage import build_coverage_command
 
     if params.with_coverage:
-        # Extract first module name from test_tags for coverage source
-        first_tag = params.test_tags.split(',')[0]
-        module_name = first_tag.lstrip('/').split(':')[0]
-        module_path = f"/mnt/extra-addons/{module_name}"
-        cmd = build_coverage_command(params, module_path)
+        # Extract all module names from test_tags for coverage source
+        module_paths = []
+        for tag in params.test_tags.split(','):
+            module_name = tag.strip().lstrip('/').split(':')[0]
+            if module_name:
+                module_paths.append(f"/mnt/extra-addons/{module_name}")
+        cmd = build_coverage_command(params, module_paths)
     else:
         cmd = build_test_command(params)
 
@@ -105,10 +107,13 @@ def run_tests_sync(
     from .coverage import build_coverage_command
 
     if with_coverage:
-        # Extract module name from test_tags (e.g., /CMSark -> CMSark)
-        module_name = params.test_tags.lstrip('/')
-        module_path = f"/mnt/extra-addons/{module_name}"
-        cmd = build_coverage_command(params, module_path)
+        # Extract all module names from test_tags for coverage source
+        module_paths = []
+        for tag in params.test_tags.split(','):
+            module_name = tag.strip().lstrip('/').split(':')[0]
+            if module_name:
+                module_paths.append(f"/mnt/extra-addons/{module_name}")
+        cmd = build_coverage_command(params, module_paths)
     else:
         cmd = build_test_command(params)
 

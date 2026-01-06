@@ -29,6 +29,9 @@ export interface TestResult {
   queries?: number
   error_message?: string
   log_lines?: string[]
+  // Track ERROR/WARNING logs during test execution
+  error_log_count?: number
+  warning_log_count?: number
 }
 
 export interface TestRun {

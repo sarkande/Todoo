@@ -208,6 +208,10 @@ body {
   animation: glow-pulse 2s ease-in-out infinite;
 }
 
+.badge-unstable {
+  @apply bg-neon-yellow/20 text-neon-yellow border border-neon-yellow/30;
+}
+
 /* Tab styles */
 .tab-item {
   @apply px-4 py-2 text-gray-400 hover:text-white transition-colors relative text-base;

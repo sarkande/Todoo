@@ -76,6 +76,9 @@ frontend/
 │   │   ├── LogConsole.tsx      # Console logs
 │   │   └── LogFilter.tsx       # Filtres regex
 │   │
+│   ├── stats/
+│   │   └── StatsPanel.tsx      # Panel statistiques performance
+│   │
 │   └── ui/
 │       ├── Button.tsx          # Bouton avec glow
 │       ├── Card.tsx            # Carte avec bordure néon
@@ -182,6 +185,26 @@ interface ModuleSelectorProps {
 // - **HTTP Port configurable** (défaut: 8070)
 // - Coverage toggle
 // - Bouton Run avec état disabled pendant exécution
+```
+
+#### StatsPanel.tsx
+```tsx
+// Panel de statistiques de performance avec graphiques Recharts
+interface TestStats {
+  test_class: string;
+  test_method: string;
+  duration_ms: number;
+  queries: number;
+  status: 'passed' | 'failed' | 'error';
+}
+
+// Fonctionnalités:
+// - Résumé: temps total, queries total, moyennes
+// - Bar chart horizontal: Top 10 tests les plus lents
+// - Bar chart horizontal: Top 10 tests avec le plus de queries
+// - Scatter plot: corrélation temps/queries
+// - Couleurs par status (vert=passed, rouge=failed, orange=error)
+// - Taille des points proportionnelle au nombre de queries
 ```
 
 ### Hooks personnalisés

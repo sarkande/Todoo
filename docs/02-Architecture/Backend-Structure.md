@@ -5,18 +5,56 @@
 ```
 odoo_test_runner/
 ├── __init__.py           # Package init + version
-├── __main__.py           # Entry point: python -m odoo_test_runner
-├── run.py                # CLI avec Typer
-├── app.py                # FastAPI application
-├── models.py             # Modèles Pydantic
-├── docker_service.py     # Service Docker
-├── log_parser.py         # Parser de logs Odoo
-├── exporters.py          # Exportation résultats
-└── static/
-    └── index.html        # Frontend v1
+├── app.py                # Entry point FastAPI (redirige vers api/)
+├── run.py                # Entry point CLI (redirige vers cli/)
+├── models.py             # Imports des modèles (rétro-compatibilité)
+├── docker_service.py     # Imports Docker (rétro-compatibilité)
+├── log_parser.py         # Imports parser (rétro-compatibilité)
+├── exporters.py          # Imports exports (rétro-compatibilité)
+│
+├── core/                 # Modèles et logique métier
+│   ├── __init__.py
+│   ├── models.py         # Modèles Pydantic (Container, TestResult, etc.)
+│   └── exceptions.py     # Exceptions personnalisées
+│
+├── services/             # Services métier
+│   ├── __init__.py
+│   ├── docker.py         # Interactions Docker
+│   ├── coverage.py       # Gestion coverage
+│   └── log_parser.py     # Parser de logs Odoo
+│
+├── api/                  # Application FastAPI
+│   ├── __init__.py
+│   ├── app.py            # Configuration FastAPI
+│   ├── state.py          # État global (conteneur sélectionné, etc.)
+│   ├── websocket.py      # Handler WebSocket
+│   └── routes/
+│       ├── __init__.py
+│       ├── containers.py # Routes /api/containers
+│       ├── tests.py      # Routes /api/tests, /api/modules
+│       ├── coverage.py   # Routes /api/coverage
+│       └── exports.py    # Routes /api/export
+│
+├── cli/                  # Interface ligne de commande
+│   ├── __init__.py
+│   ├── main.py           # Commandes Typer
+│   └── formatters.py     # Formatage output CLI
+│
+├── exporters/            # Modules d'export
+│   ├── __init__.py
+│   ├── json_export.py
+│   ├── csv_export.py
+│   ├── html_export.py
+│   └── pdf_export.py
+│
+├── static/               # Frontend v1 (legacy)
+│   └── index.html
+│
+└── static-v2/            # Frontend v2 (Next.js build)
+    └── ...
 ```
 
-## Modèles de données (`models.py`)
+## Modèles de données (`core/models.py`)
 
 ```mermaid
 classDiagram
@@ -76,7 +114,31 @@ classDiagram
     TestResult --> TestStatus
 ```
 
-## Docker Service (`docker_service.py`)
+## Exceptions (`core/exceptions.py`)
+
+```python
+class TodooError(Exception):
+    """Base exception for Todoo."""
+    pass
+
+class ContainerNotFoundError(TodooError):
+    """Container not found."""
+    pass
+
+class NoContainerSelectedError(TodooError):
+    """No container selected."""
+    pass
+
+class CoverageInstallError(TodooError):
+    """Coverage installation failed."""
+    pass
+
+class DockerError(TodooError):
+    """Docker operation failed."""
+    pass
+```
+
+## Docker Service (`services/docker.py`)
 
 ### Fonctions principales
 
@@ -105,7 +167,19 @@ classDiagram
  "/usr/bin/odoo", "-d", db_name, ...]
 ```
 
-## Log Parser (`log_parser.py`)
+## Coverage Service (`services/coverage.py`)
+
+### Fonctions principales
+
+| Fonction | Description |
+|----------|-------------|
+| `ensure_coverage_installed()` | Vérifie/installe coverage dans le conteneur |
+| `build_coverage_command()` | Construit la commande coverage |
+| `get_coverage_report()` | Récupère le rapport coverage JSON |
+| `generate_coverage_html()` | Génère le rapport HTML |
+| `copy_coverage_html()` | Copie le rapport HTML depuis le conteneur |
+
+## Log Parser (`services/log_parser.py`)
 
 ### Patterns regex
 
@@ -140,7 +214,7 @@ stateDiagram-v2
     TestFailed --> [*]: summary match
 ```
 
-## FastAPI App (`app.py`)
+## FastAPI App (`api/`)
 
 ### Endpoints REST
 

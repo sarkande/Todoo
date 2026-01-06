@@ -43,12 +43,19 @@ def ensure_coverage_installed(container_name: str) -> bool:
         raise CoverageInstallError(container_name)
 
 
-def build_coverage_command(params: TestParams, module_path: str) -> list[str]:
-    """Build the coverage run command."""
+def build_coverage_command(params: TestParams, module_paths: list[str]) -> list[str]:
+    """Build the coverage run command.
+
+    Args:
+        params: Test parameters
+        module_paths: List of module paths to include in coverage source
+    """
+    # Join all module paths with comma for --source
+    source_paths = ",".join(module_paths)
     return [
         "python3-coverage", "run",
         "--data-file=/tmp/.coverage",
-        f"--source={module_path}",
+        f"--source={source_paths}",
         "--omit=*/tests/*,*/static/*,*/__pycache__/*,*/__manifest__.py,*/__init__.py",
         "/usr/bin/odoo",
         "-d", params.db_name,

@@ -10,6 +10,9 @@ interface TestResult {
   timestamp?: string
   error_message?: string
   log_lines?: string[]
+  // Track ERROR/WARNING logs during test execution
+  error_log_count?: number
+  warning_log_count?: number
 }
 
 interface TestResultsProps {
@@ -17,9 +20,12 @@ interface TestResultsProps {
   isRunning?: boolean
 }
 
-type FilterType = 'passed' | 'failed' | 'error'
+type FilterType = 'passed' | 'failed' | 'error' | 'unstable'
 
-function getStatusBadge(status: string) {
+function getStatusBadge(status: string, hasIssues: boolean = false) {
+  if (status === 'passed' && hasIssues) {
+    return 'badge-unstable'  // Yellow/orange for passed with issues
+  }
   switch (status) {
     case 'passed':
       return 'badge-passed'
@@ -34,7 +40,10 @@ function getStatusBadge(status: string) {
   }
 }
 
-function getStatusIcon(status: string) {
+function getStatusIcon(status: string, hasIssues: boolean = false) {
+  if (status === 'passed' && hasIssues) {
+    return '⚠'  // Warning icon for passed with issues
+  }
   switch (status) {
     case 'passed':
       return '✓'
@@ -104,9 +113,26 @@ export default function TestResults({ results, isRunning = false }: TestResultsP
     })
   }
 
+  // Helper function to check if a test has error/warning logs
+  const hasIssues = (r: TestResult): boolean => {
+    return (r.error_log_count !== undefined && r.error_log_count > 0) ||
+           (r.warning_log_count !== undefined && r.warning_log_count > 0)
+  }
+
   const filteredResults = activeFilters.size === 0
     ? results
-    : results.filter(r => activeFilters.has(r.status as FilterType))
+    : results.filter(r => {
+        if (activeFilters.has('unstable') && r.status === 'passed' && hasIssues(r)) {
+          return true
+        }
+        if (activeFilters.has('passed') && r.status === 'passed' && !hasIssues(r)) {
+          return true
+        }
+        if (activeFilters.has(r.status as FilterType) && r.status !== 'passed') {
+          return true
+        }
+        return false
+      })
 
   if (results.length === 0) {
     return (
@@ -130,7 +156,8 @@ export default function TestResults({ results, isRunning = false }: TestResultsP
     )
   }
 
-  const passed = results.filter(r => r.status === 'passed').length
+  const passed = results.filter(r => r.status === 'passed' && !hasIssues(r)).length
+  const unstable = results.filter(r => r.status === 'passed' && hasIssues(r)).length
   const failed = results.filter(r => r.status === 'failed').length
   const errors = results.filter(r => r.status === 'error').length
 
@@ -156,6 +183,19 @@ export default function TestResults({ results, isRunning = false }: TestResultsP
                        : 'bg-surface-light text-neon-green hover:bg-neon-green/10'}`}
         >
           ✓ {passed}
+        </button>
+        <button
+          onClick={() => toggleFilter('unstable')}
+          disabled={unstable === 0}
+          className={`px-3 py-1.5 rounded text-sm font-medium transition-all
+                     ${unstable === 0
+                       ? 'bg-surface-light/50 text-gray-500 cursor-not-allowed'
+                       : activeFilters.has('unstable')
+                         ? 'bg-neon-yellow/30 text-neon-yellow ring-1 ring-neon-yellow'
+                         : 'bg-surface-light text-neon-yellow hover:bg-neon-yellow/10'}`}
+          title="Tests passed but had ERROR or WARNING logs during execution - may fail on odoo.sh"
+        >
+          ⚡ {unstable} unstable
         </button>
         <button
           onClick={() => toggleFilter('failed')}
@@ -203,7 +243,7 @@ export default function TestResults({ results, isRunning = false }: TestResultsP
         ) : (
           Object.entries(grouped).map(([module, tests]) => (
             <div key={module} className="border-b border-surface-light last:border-0">
-              <div className="px-4 py-3 bg-surface-light/50 sticky top-0 z-10">
+              <div className="px-4 py-3 bg-[#2d2d4a] sticky top-0 z-10 border-b border-neon-violet/50 shadow-lg">
                 <h3 className="text-base font-semibold text-neon-violet">
                   {module || 'Unknown Module'}
                   <span className="text-gray-500 font-normal ml-2">({tests.length})</span>
@@ -215,6 +255,7 @@ export default function TestResults({ results, isRunning = false }: TestResultsP
                   const testKey = `${result.test_class}-${result.test_method}-${idx}`
                   const isExpanded = expandedTests.has(testKey)
                   const hasLogs = result.log_lines && result.log_lines.length > 1
+                  const testHasIssues = hasIssues(result)
 
                   return (
                     <div key={testKey}>
@@ -230,16 +271,31 @@ export default function TestResults({ results, isRunning = false }: TestResultsP
                                   {isExpanded ? '▼' : '▶'}
                                 </span>
                               )}
-                              <span className={`px-2 py-1 rounded text-sm font-mono ${getStatusBadge(result.status)}`}>
-                                {getStatusIcon(result.status)}
+                              <span className={`px-2 py-1 rounded text-sm font-mono ${getStatusBadge(result.status, testHasIssues)}`}>
+                                {getStatusIcon(result.status, testHasIssues)}
                               </span>
                               <span className="text-white font-medium text-base truncate">
                                 {result.test_class}
                               </span>
+                              {/* Unstable tag for passed tests with issues */}
+                              {result.status === 'passed' && testHasIssues && (
+                                <span className="px-2 py-0.5 rounded text-xs font-bold bg-neon-yellow/20 text-neon-yellow border border-neon-yellow/30 uppercase tracking-wide">
+                                  unstable
+                                </span>
+                              )}
                             </div>
                             <div className={`mt-1 text-base text-gray-400 font-mono ${hasLogs ? 'ml-6' : ''}`}>
                               {result.test_method}
                             </div>
+                            {/* Show error/warning log count for passed tests with issues */}
+                            {result.status === 'passed' && testHasIssues && (
+                              <div className={`mt-2 p-2 bg-neon-yellow/10 border border-neon-yellow/30 rounded text-sm text-neon-yellow ${hasLogs ? 'ml-6' : ''}`}>
+                                ⚡ {[
+                                  result.error_log_count && result.error_log_count > 0 ? `${result.error_log_count} ERROR` : null,
+                                  result.warning_log_count && result.warning_log_count > 0 ? `${result.warning_log_count} WARNING` : null
+                                ].filter(Boolean).join(' + ')} log(s) detected - may fail on odoo.sh
+                              </div>
+                            )}
                             {result.error_message && (
                               <div className={`mt-2 p-3 bg-neon-red/10 border border-neon-red/30 rounded text-sm text-neon-red font-mono whitespace-pre-wrap ${hasLogs ? 'ml-6' : ''}`}>
                                 {result.error_message}

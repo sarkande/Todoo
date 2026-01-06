@@ -43,6 +43,14 @@ class TestResult(BaseModel):
     queries: Optional[int] = None
     error_message: Optional[str] = None
     log_lines: list[str] = []
+    # Track ERROR/WARNING logs during test execution (not test result markers)
+    error_log_count: int = 0
+    warning_log_count: int = 0
+
+    @property
+    def has_error_logs(self) -> bool:
+        """Returns True if test has ERROR logs despite passing."""
+        return self.status == TestStatus.PASSED and self.error_log_count > 0
 
 
 class TestRun(BaseModel):

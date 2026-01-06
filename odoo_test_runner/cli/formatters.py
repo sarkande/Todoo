@@ -14,14 +14,30 @@ RESET = '\033[0m'
 
 def format_results(results: list[TestResult], summary: dict):
     """Format and print test results."""
-    passed = [r for r in results if r.status == TestStatus.PASSED]
+    # Separate passed tests into clean and those with error/warning logs
+    passed_clean = [r for r in results if r.status == TestStatus.PASSED and r.error_log_count == 0 and r.warning_log_count == 0]
+    passed_with_issues = [r for r in results if r.status == TestStatus.PASSED and (r.error_log_count > 0 or r.warning_log_count > 0)]
     failed = [r for r in results if r.status == TestStatus.FAILED]
     errors = [r for r in results if r.status == TestStatus.ERROR]
 
-    # Show passed tests (compact)
-    if passed:
-        print(f"{GREEN}✓ Passed ({len(passed)}){RESET}")
-        for r in passed:
+    # Show passed tests with error/warning logs (unstable) - FIRST for visibility
+    if passed_with_issues:
+        print(f"{YELLOW}⚠ Passed with issues ({len(passed_with_issues)}){RESET}")
+        for r in passed_with_issues:
+            ts = f" {GRAY}{r.timestamp}{RESET}" if r.timestamp else ""
+            print(f"  {YELLOW}⚠{RESET} {r.test_class}.{r.test_method}{ts}")
+            issues = []
+            if r.error_log_count > 0:
+                issues.append(f"{r.error_log_count} ERROR")
+            if r.warning_log_count > 0:
+                issues.append(f"{r.warning_log_count} WARNING")
+            print(f"    {YELLOW}└─ {' + '.join(issues)} log(s) detected{RESET}")
+        print()
+
+    # Show clean passed tests (compact)
+    if passed_clean:
+        print(f"{GREEN}✓ Passed ({len(passed_clean)}){RESET}")
+        for r in passed_clean:
             ts = f" {GRAY}{r.timestamp}{RESET}" if r.timestamp else ""
             print(f"  {GREEN}✓{RESET} {r.test_class}.{r.test_method}{ts}")
         print()
@@ -51,12 +67,23 @@ def format_results(results: list[TestResult], summary: dict):
     p = summary['passed']
     f = summary['failed']
     e = summary['errors']
+    unstable = len(passed_with_issues)
 
-    status_icon = f"{GREEN}✓{RESET}" if (f == 0 and e == 0) else f"{RED}✗{RESET}"
+    # Status: red if failures, yellow if unstable (passed with issues), green otherwise
+    if f > 0 or e > 0:
+        status_icon = f"{RED}✗{RESET}"
+    elif unstable > 0:
+        status_icon = f"{YELLOW}⚠{RESET}"
+    else:
+        status_icon = f"{GREEN}✓{RESET}"
 
     print(f"{GRAY}{'─'*40}{RESET}")
     print(f"{BOLD}Summary:{RESET} {status_icon}")
-    print(f"  {total} total | {GREEN}{p} passed{RESET} | {RED}{f} failed{RESET} | {YELLOW}{e} errors{RESET}")
+    summary_line = f"  {total} total | {GREEN}{p} passed{RESET}"
+    if unstable > 0:
+        summary_line += f" ({YELLOW}{unstable} with issues{RESET})"
+    summary_line += f" | {RED}{f} failed{RESET} | {YELLOW}{e} errors{RESET}"
+    print(summary_line)
     print(f"{GRAY}{'─'*40}{RESET}\n")
 
 

@@ -69,6 +69,7 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
   const [autoScroll, setAutoScroll] = useState(true)
   const [textFilter, setTextFilter] = useState('')
   const [levelFilter, setLevelFilter] = useState<FilterLevel>('all')
+  const [copied, setCopied] = useState(false)
 
   // Count warnings and errors
   const counts = useMemo(() => {
@@ -115,6 +116,32 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
       return true
     })
   }, [logs, textFilter, levelFilter])
+
+  // Copy logs to clipboard
+  const handleCopy = async () => {
+    const text = filteredLogs.join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch (err) {
+      console.error('Failed to copy:', err)
+    }
+  }
+
+  // Export logs to text file
+  const handleExport = () => {
+    const text = filteredLogs.join('\n')
+    const blob = new Blob([text], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `logs-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.txt`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
 
   return (
     <div className="flex flex-col h-full bg-surface rounded-xl border border-surface-light overflow-hidden">
@@ -165,6 +192,34 @@ export default function LogConsole({ logs, isRunning }: LogConsoleProps) {
         >
           Auto {autoScroll ? 'ON' : 'OFF'}
         </button>
+
+        {/* Copy and Export buttons */}
+        <div className="flex gap-1">
+          <button
+            onClick={handleCopy}
+            disabled={filteredLogs.length === 0}
+            className={`px-2 py-1 xl:px-3 xl:py-1.5 text-xs xl:text-sm rounded transition-colors whitespace-nowrap
+                       ${copied
+                         ? 'bg-neon-green/20 text-neon-green'
+                         : filteredLogs.length > 0
+                           ? 'bg-surface-light text-gray-400 hover:text-white hover:bg-surface-light/80'
+                           : 'bg-surface-light text-gray-600 cursor-not-allowed'}`}
+            title="Copier dans le presse-papier"
+          >
+            {copied ? 'Copié !' : 'Copier'}
+          </button>
+          <button
+            onClick={handleExport}
+            disabled={filteredLogs.length === 0}
+            className={`px-2 py-1 xl:px-3 xl:py-1.5 text-xs xl:text-sm rounded transition-colors whitespace-nowrap
+                       ${filteredLogs.length > 0
+                         ? 'bg-surface-light text-gray-400 hover:text-white hover:bg-surface-light/80'
+                         : 'bg-surface-light text-gray-600 cursor-not-allowed'}`}
+            title="Exporter en fichier texte"
+          >
+            Exporter
+          </button>
+        </div>
 
         <span className="text-xs xl:text-sm text-gray-500 hidden sm:inline">
           {filteredLogs.length}/{logs.length}

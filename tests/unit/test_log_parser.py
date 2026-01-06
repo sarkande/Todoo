@@ -113,6 +113,65 @@ class TestLogParser:
         results = parser.finalize()
         assert len(results[0].log_lines) == 4  # Including the Starting line
 
+    def test_error_log_count_tracked(self):
+        """Test that ERROR log lines are counted during test execution."""
+        parser = LogParser()
+        # Start a test
+        parser.parse_line("2024-01-15 10:00:00,123 7375 INFO odoo odoo.addons.my_module.tests.test_main: Starting TestFeature.test_create ...")
+        # Add some ERROR logs (Odoo format)
+        parser.parse_line("2024-01-15 10:00:01,234 7375 ERROR odoo odoo.sql_db: bad query: SELECT * FROM foo")
+        parser.parse_line("2024-01-15 10:00:01,235 7375 ERROR odoo odoo.sql_db: another error")
+        # Add a WARNING log
+        parser.parse_line("2024-01-15 10:00:01,236 7375 WARNING odoo odoo.fields: deprecated field")
+        # Test completes successfully (no FAIL/ERROR marker)
+
+        results = parser.finalize()
+
+        assert len(results) == 1
+        assert results[0].status == TestStatus.PASSED  # Test still passes
+        assert results[0].error_log_count == 2  # But has 2 ERROR logs
+        assert results[0].warning_log_count == 1  # And 1 WARNING log
+
+    def test_error_log_count_not_affected_by_test_error_marker(self):
+        """Test that ERROR: TestClass.method markers don't affect error_log_count."""
+        parser = LogParser()
+        parser.parse_line("2024-01-15 10:00:00,123 7375 INFO odoo odoo.addons.my_module.tests.test_main: Starting TestFeature.test_fail ...")
+        # This is a test result marker, not a regular ERROR log
+        parser.parse_line("2024-01-15 10:00:01,234 7375 INFO odoo odoo.addons.my_module.tests.test_main: ERROR: TestFeature.test_fail")
+
+        results = parser.finalize()
+
+        assert results[0].status == TestStatus.ERROR  # Test has error status
+        assert results[0].error_log_count == 0  # But no ERROR logs in Odoo format
+
+    def test_has_error_logs_property(self):
+        """Test the has_error_logs property on TestResult."""
+        from odoo_test_runner.core.models import TestResult
+
+        # PASSED test with error logs
+        result_unstable = TestResult(
+            module="m", test_class="T", test_method="t",
+            status=TestStatus.PASSED,
+            error_log_count=2
+        )
+        assert result_unstable.has_error_logs is True
+
+        # PASSED test without error logs
+        result_clean = TestResult(
+            module="m", test_class="T", test_method="t",
+            status=TestStatus.PASSED,
+            error_log_count=0
+        )
+        assert result_clean.has_error_logs is False
+
+        # FAILED test with error logs (should return False - only for PASSED)
+        result_failed = TestResult(
+            module="m", test_class="T", test_method="t",
+            status=TestStatus.FAILED,
+            error_log_count=2
+        )
+        assert result_failed.has_error_logs is False
+
 
 class TestParseLogs:
     """Tests for parse_logs function."""

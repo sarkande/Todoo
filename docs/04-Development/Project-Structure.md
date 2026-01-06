@@ -6,28 +6,61 @@
 todoo/
 ├── odoo_test_runner/          # Package Python principal
 │   ├── __init__.py
-│   ├── __main__.py            # python -m odoo_test_runner
-│   ├── run.py                 # CLI (Typer)
-│   ├── app.py                 # FastAPI application
-│   ├── models.py              # Modèles Pydantic
-│   ├── docker_service.py      # Service Docker
-│   ├── log_parser.py          # Parser de logs Odoo
-│   ├── exporters.py           # Export JSON/CSV/HTML/PDF
-│   └── static/                # Frontend v1
-│       └── index.html
+│   ├── app.py                 # Entry point FastAPI (shim)
+│   ├── run.py                 # Entry point CLI (shim)
+│   ├── models.py              # Shim rétro-compatibilité
+│   ├── docker_service.py      # Shim rétro-compatibilité
+│   ├── log_parser.py          # Shim rétro-compatibilité
+│   ├── exporters.py           # Shim rétro-compatibilité
+│   │
+│   ├── core/                  # Modèles et exceptions
+│   │   ├── models.py
+│   │   └── exceptions.py
+│   │
+│   ├── services/              # Logique métier
+│   │   ├── docker.py
+│   │   ├── coverage.py
+│   │   └── log_parser.py
+│   │
+│   ├── api/                   # Application FastAPI
+│   │   ├── app.py
+│   │   ├── state.py
+│   │   ├── websocket.py
+│   │   └── routes/
+│   │       ├── containers.py
+│   │       ├── tests.py
+│   │       ├── coverage.py
+│   │       └── exports.py
+│   │
+│   ├── cli/                   # Interface CLI
+│   │   ├── main.py
+│   │   └── formatters.py
+│   │
+│   ├── exporters/             # Modules d'export
+│   │   ├── json_export.py
+│   │   ├── csv_export.py
+│   │   ├── html_export.py
+│   │   └── pdf_export.py
+│   │
+│   ├── static/                # Frontend v1 (legacy)
+│   └── static-v2/             # Frontend v2 (Next.js build)
 │
-├── frontend/                  # Frontend v2 (Next.js)
+├── frontend/                  # Frontend v2 (Next.js source)
 │   ├── app/                   # Pages Next.js
 │   ├── components/            # Composants React
+│   │   ├── containers/
+│   │   ├── tests/
+│   │   ├── coverage/
+│   │   ├── logs/
+│   │   └── stats/             # Panel statistiques
 │   ├── hooks/                 # Custom hooks
-│   ├── lib/                   # Utilitaires
-│   └── styles/                # CSS
+│   └── lib/                   # Utilitaires
 │
 ├── tests/                     # Tests pytest
-│   ├── conftest.py            # Fixtures partagées
-│   ├── unit/                  # Tests unitaires
-│   ├── integration/           # Tests d'intégration
-│   └── fixtures/              # Données de test
+│   ├── conftest.py
+│   ├── unit/
+│   ├── integration/
+│   └── fixtures/
 │
 ├── docs/                      # Documentation (Obsidian)
 │   ├── 01-Getting-Started/
@@ -37,92 +70,54 @@ todoo/
 │   ├── 05-Diagrams/
 │   └── 06-Changelog/
 │
-├── pyproject.toml             # Configuration projet Python
-├── package.json               # (racine) Scripts globaux
-├── README.md                  # Documentation principale
-└── LICENSE                    # Licence
+├── pyproject.toml
+├── README.md
+└── LICENSE
 ```
 
 ---
 
 ## Backend (`odoo_test_runner/`)
 
-### `__init__.py`
-Version du package et exports publics.
+Architecture modulaire avec séparation des responsabilités :
 
-```python
-__version__ = "1.0.0"
-```
+### `core/` - Modèles et logique métier
 
-### `__main__.py`
-Point d'entrée pour `python -m odoo_test_runner`.
+- `models.py` - Modèles Pydantic (Container, TestResult, TestRun, TestStatus)
+- `exceptions.py` - Exceptions personnalisées (TodooError, ContainerNotFoundError, etc.)
 
-```python
-from .run import app
-app()
-```
+### `services/` - Services métier
 
-### `run.py`
-Interface CLI avec Typer.
+- `docker.py` - Interactions Docker (list_containers, run_tests_stream, etc.)
+- `coverage.py` - Gestion coverage (ensure_coverage_installed, get_coverage_report, etc.)
+- `log_parser.py` - Parser de logs Odoo (LogParser class)
 
-```python
-import typer
-app = typer.Typer()
+### `api/` - Application FastAPI
 
-@app.command()
-def run(...): ...
+- `app.py` - Configuration FastAPI, montage des routes
+- `state.py` - État global (conteneur sélectionné, résultats)
+- `websocket.py` - Handler WebSocket pour streaming temps réel
+- `routes/` - Routes organisées par domaine :
+  - `containers.py` - /api/containers
+  - `tests.py` - /api/tests, /api/modules
+  - `coverage.py` - /api/coverage
+  - `exports.py` - /api/export
 
-@app.command()
-def list(...): ...
+### `cli/` - Interface ligne de commande
 
-@app.command()
-def web(...): ...
-```
+- `main.py` - Commandes Typer (run, list, web)
+- `formatters.py` - Formatage output CLI
 
-### `app.py`
-Application FastAPI avec routes et WebSocket.
+### `exporters/` - Modules d'export
 
-```python
-from fastapi import FastAPI
-app = FastAPI(title="Odoo Test Runner")
+- `json_export.py` - Export JSON
+- `csv_export.py` - Export CSV
+- `html_export.py` - Export HTML
+- `pdf_export.py` - Export PDF
 
-@app.get("/api/containers")
-async def get_containers(): ...
+### Fichiers racine (rétro-compatibilité)
 
-@app.websocket("/ws/run-tests")
-async def websocket_run_tests(websocket): ...
-```
-
-### `models.py`
-Modèles de données avec Pydantic.
-
-- `Container` - Conteneur Docker
-- `TestParams` - Paramètres d'exécution
-- `TestResult` - Résultat d'un test
-- `TestRun` - Session de test complète
-- `TestStatus` - Enum (passed/failed/error)
-
-### `docker_service.py`
-Interactions avec Docker.
-
-- `list_containers()` - Liste conteneurs
-- `run_tests_stream()` - Exécution avec streaming
-- `get_coverage_report()` - Rapport coverage
-
-### `log_parser.py`
-Parsing des logs Odoo.
-
-- `LogParser` - Classe principale
-- `parse_line()` - Parse une ligne
-- `finalize()` - Retourne les résultats
-
-### `exporters.py`
-Export des résultats.
-
-- `export_json()` - Format JSON
-- `export_csv()` - Format CSV
-- `export_html()` - Rapport HTML
-- `export_pdf()` - Rapport PDF
+Les fichiers `app.py`, `models.py`, `docker_service.py`, `log_parser.py`, `exporters.py` à la racine sont des shims qui importent depuis les nouveaux modules pour maintenir la compatibilité.
 
 ---
 

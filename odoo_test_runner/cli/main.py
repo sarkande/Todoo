@@ -45,7 +45,8 @@ def run_cli(
     export_format: str | None,
     verbose: bool = False,
     with_coverage: bool = False,
-    coverage_html_dir: str | None = None
+    coverage_html_dir: str | None = None,
+    strict: bool = False
 ):
     """Run tests in CLI mode."""
     from datetime import datetime
@@ -81,6 +82,8 @@ def run_cli(
     print(f"  Tests:     {test_tags}")
     if with_coverage:
         print(f"  Coverage:  \033[96menabled\033[0m")
+    if strict:
+        print(f"  Mode:      \033[93mstrict\033[0m (error/warning logs = failure)")
     print(f"\033[90m{'─'*40}\033[0m\n")
 
     # Build params
@@ -160,8 +163,24 @@ def run_cli(
 
         print(f"Results exported to: {filename}")
 
+    # Check for tests with error/warning logs (unstable)
+    tests_with_errors = sum(1 for r in results if r.status == TestStatus.PASSED and r.error_log_count > 0)
+    tests_with_warnings = sum(1 for r in results if r.status == TestStatus.PASSED and r.warning_log_count > 0)
+
     # Exit code
-    sys.exit(0 if summary['failed'] == 0 and summary['errors'] == 0 else 1)
+    # In strict mode, tests with error or warning logs are considered failures
+    if summary['failed'] > 0 or summary['errors'] > 0:
+        sys.exit(1)
+    elif strict and (tests_with_errors > 0 or tests_with_warnings > 0):
+        issues = []
+        if tests_with_errors > 0:
+            issues.append(f"{tests_with_errors} with ERROR logs")
+        if tests_with_warnings > 0:
+            issues.append(f"{tests_with_warnings} with WARNING logs")
+        print(f"\033[93m⚠ Strict mode: test(s) passed but had issues: {', '.join(issues)}\033[0m")
+        sys.exit(1)
+    else:
+        sys.exit(0)
 
 
 def create_parser(v2: bool = False) -> argparse.ArgumentParser:
@@ -214,6 +233,8 @@ Examples:
                         help='Export format for results')
     parser.add_argument('-v', '--verbose', action='store_true',
                         help='Show full Odoo logs (verbose mode)')
+    parser.add_argument('-S', '--strict', action='store_true',
+                        help='Strict mode: fail if any test has ERROR or WARNING logs (even if test passes)')
     parser.add_argument('-C', '--coverage', action='store_true',
                         help='Run tests with coverage report')
     parser.add_argument('--coverage-html', metavar='DIR',
@@ -242,7 +263,8 @@ def main():
             export_format=args.export,
             verbose=args.verbose,
             with_coverage=args.coverage or args.coverage_html,
-            coverage_html_dir=args.coverage_html
+            coverage_html_dir=args.coverage_html,
+            strict=args.strict
         )
     else:
         host = '0.0.0.0' if (args.public or args.ngrok) else args.host
@@ -269,7 +291,8 @@ def main_beta():
             export_format=args.export,
             verbose=args.verbose,
             with_coverage=args.coverage or args.coverage_html,
-            coverage_html_dir=args.coverage_html
+            coverage_html_dir=args.coverage_html,
+            strict=args.strict
         )
     else:
         host = '0.0.0.0' if (args.public or args.ngrok) else args.host
