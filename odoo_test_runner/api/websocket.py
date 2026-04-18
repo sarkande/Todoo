@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import WebSocket, WebSocketDisconnect
 
 from ..core.models import TestParams, TestRun, TestStatus
-from ..services.docker import run_tests_stream, ensure_debugpy_installed
+from ..services.docker import run_tests_stream, ensure_debugpy_installed, kill_existing_debugpy
 from ..services.coverage import ensure_coverage_installed
 from ..services.log_parser import LogParser, extract_summary
 from .state import state
@@ -28,18 +28,19 @@ async def websocket_run_tests(websocket: WebSocket):
             await websocket.close()
             return
 
-        # Ensure debugpy is installed if needed
+        # Ensure debugpy is installed and port is free
         if params.debug:
             await websocket.send_json({
                 "type": "log",
-                "line": "[Installing debugpy if needed...]"
+                "line": "[Preparing debug mode...]"
             })
             try:
                 ensure_debugpy_installed(state.current_container.name)
+                kill_existing_debugpy(state.current_container.name)
             except Exception:
                 await websocket.send_json({
                     "type": "error",
-                    "message": "Failed to install debugpy in container"
+                    "message": "Failed to prepare debugpy in container"
                 })
                 await websocket.close()
                 return

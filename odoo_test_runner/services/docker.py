@@ -92,6 +92,16 @@ def ensure_debugpy_installed(container_name: str) -> bool:
     return True
 
 
+def kill_existing_debugpy(container_name: str) -> None:
+    """Kill any running debugpy/odoo process in the container to free port 5678."""
+    subprocess.run(
+        ["docker", "exec", container_name, "pkill", "-f", "debugpy"],
+        capture_output=True
+    )
+    import time
+    time.sleep(1)
+
+
 async def run_tests_stream(
     container_name: str,
     params: TestParams
