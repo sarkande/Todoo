@@ -30,6 +30,8 @@ class TestParams(BaseModel):
     db_password: str = "odoo"
     http_port: int = 8070
     with_coverage: bool = False
+    debug: bool = False
+    debug_port: int = 5678
 
 
 class TestResult(BaseModel):

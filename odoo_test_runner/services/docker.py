@@ -59,6 +59,39 @@ def build_test_command(params: TestParams) -> list[str]:
     ]
 
 
+def build_debug_test_command(params: TestParams) -> list[str]:
+    """Build the Odoo test command wrapped with debugpy."""
+    return [
+        "python", "-m", "debugpy",
+        "--listen", f"0.0.0.0:{params.debug_port}",
+        "--wait-for-client",
+        "/usr/bin/odoo",
+        "-d", params.db_name,
+        "--db_host", params.db_host,
+        "--db_password", params.db_password,
+        "--test-tags", params.test_tags,
+        "--stop-after-init",
+        f"--http-port={params.http_port}"
+    ]
+
+
+def ensure_debugpy_installed(container_name: str) -> bool:
+    """Check if debugpy is installed in the container, install via pip if not."""
+    check = subprocess.run(
+        ["docker", "exec", container_name, "python3", "-c", "import debugpy"],
+        capture_output=True
+    )
+    if check.returncode == 0:
+        return True
+    install = subprocess.run(
+        ["docker", "exec", container_name, "pip3", "install", "debugpy"],
+        capture_output=True, text=True
+    )
+    if install.returncode != 0:
+        raise DockerError(f"Failed to install debugpy: {install.stderr}")
+    return True
+
+
 async def run_tests_stream(
     container_name: str,
     params: TestParams
@@ -66,8 +99,9 @@ async def run_tests_stream(
     """Run tests in a Docker container and stream output line by line."""
     from .coverage import build_coverage_command
 
-    if params.with_coverage:
-        # Extract all module names from test_tags for coverage source
+    if params.debug:
+        cmd = build_debug_test_command(params)
+    elif params.with_coverage:
         module_paths = []
         for tag in params.test_tags.split(','):
             module_name = tag.strip().lstrip('/').split(':')[0]
@@ -85,11 +119,20 @@ async def run_tests_stream(
         stderr=asyncio.subprocess.STDOUT
     )
 
+    debugpy_ready_sent = False
+
     while True:
         line = await process.stdout.readline()
         if not line:
             break
         decoded_line = line.decode("utf-8", errors="replace").rstrip()
+
+        if params.debug and not debugpy_ready_sent:
+            lower = decoded_line.lower()
+            if "waiting for client" in lower or f":{params.debug_port}" in lower:
+                yield "__DEBUGPY_READY__"
+                debugpy_ready_sent = True
+
         yield decoded_line
 
     await process.wait()

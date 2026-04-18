@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import WebSocket, WebSocketDisconnect
 
 from ..core.models import TestParams, TestRun, TestStatus
-from ..services.docker import run_tests_stream
+from ..services.docker import run_tests_stream, ensure_debugpy_installed
 from ..services.coverage import ensure_coverage_installed
 from ..services.log_parser import LogParser, extract_summary
 from .state import state
@@ -27,6 +27,22 @@ async def websocket_run_tests(websocket: WebSocket):
             })
             await websocket.close()
             return
+
+        # Ensure debugpy is installed if needed
+        if params.debug:
+            await websocket.send_json({
+                "type": "log",
+                "line": "[Installing debugpy if needed...]"
+            })
+            try:
+                ensure_debugpy_installed(state.current_container.name)
+            except Exception:
+                await websocket.send_json({
+                    "type": "error",
+                    "message": "Failed to install debugpy in container"
+                })
+                await websocket.close()
+                return
 
         # Ensure coverage is installed if needed
         if params.with_coverage:
@@ -64,6 +80,13 @@ async def websocket_run_tests(websocket: WebSocket):
         # Run tests and stream logs
         parser = LogParser()
         async for line in run_tests_stream(state.current_container.name, params):
+            if line == "__DEBUGPY_READY__":
+                await websocket.send_json({
+                    "type": "debug_ready",
+                    "port": params.debug_port
+                })
+                continue
+
             state.current_run.raw_logs.append(line)
 
             # Parse the line
