@@ -58,6 +58,7 @@ def build_coverage_command(params: TestParams, module_paths: list[str]) -> list[
         f"--source={source_paths}",
         "--omit=*/tests/*,*/static/*,*/__pycache__/*,*/__manifest__.py,*/__init__.py",
         "/usr/bin/odoo",
+        *(["-c", params.odoo_conf] if params.odoo_conf else []),
         "-d", params.db_name,
         "--db_host", params.db_host,
         "--db_password", params.db_password,
