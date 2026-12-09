@@ -48,8 +48,10 @@ def get_container_by_id(container_id: str) -> Container | None:
 
 def build_test_command(params: TestParams) -> list[str]:
     """Build the Odoo test command."""
+    conf = ["-c", params.odoo_conf] if params.odoo_conf else []
     return [
         "odoo",
+        *conf,
         "-d", params.db_name,
         "--db_host", params.db_host,
         "--db_password", params.db_password,
@@ -178,8 +180,10 @@ def run_tests_sync(
             capture_output=True,
             text=True
         )
-        output = result.stdout + result.stderr
-        return output.strip().split("\n")
+        lines = (result.stdout + result.stderr).strip().split("\n")
+        if result.returncode != 0:
+            lines.append(f"[Process exited with code {result.returncode}]")
+        return lines
     except subprocess.CalledProcessError as e:
         return [f"Error: {e.stderr}"]
 

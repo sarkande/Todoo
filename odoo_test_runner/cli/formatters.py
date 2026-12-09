@@ -19,6 +19,7 @@ def format_results(results: list[TestResult], summary: dict):
     passed_with_issues = [r for r in results if r.status == TestStatus.PASSED and (r.error_log_count > 0 or r.warning_log_count > 0)]
     failed = [r for r in results if r.status == TestStatus.FAILED]
     errors = [r for r in results if r.status == TestStatus.ERROR]
+    skipped = [r for r in results if r.status == TestStatus.SKIPPED]
 
     # Show passed tests with error/warning logs (unstable) - FIRST for visibility
     if passed_with_issues:
@@ -50,6 +51,19 @@ def format_results(results: list[TestResult], summary: dict):
             print(f"  {RED}✗{RESET} {r.test_class}.{r.test_method}{ts}")
             if r.error_message:
                 print(f"    {RED}└─ {r.error_message}{RESET}")
+            if r.failure_line:
+                print(f"    {GRAY}└─ {r.failure_file}:{r.failure_line}{RESET}")
+            for sub in r.sub_results:
+                if sub.status == TestStatus.FAILED:
+                    print(f"    {RED}└─ {sub.name}{RESET}")
+        print()
+
+    # Show skipped tests: not run, so neither passed nor failed
+    if skipped:
+        print(f"{GRAY}○ Skipped ({len(skipped)}){RESET}")
+        for r in skipped:
+            reason = f" {GRAY}({r.skip_reason}){RESET}" if r.skip_reason else ""
+            print(f"  {GRAY}○{RESET} {r.test_class}.{r.test_method}{reason}")
         print()
 
     # Show errors (with error details)
@@ -83,6 +97,8 @@ def format_results(results: list[TestResult], summary: dict):
     if unstable > 0:
         summary_line += f" ({YELLOW}{unstable} with issues{RESET})"
     summary_line += f" | {RED}{f} failed{RESET} | {YELLOW}{e} errors{RESET}"
+    if summary.get('skipped'):
+        summary_line += f" | {GRAY}{summary['skipped']} skipped{RESET}"
     print(summary_line)
     print(f"{GRAY}{'─'*40}{RESET}\n")
 

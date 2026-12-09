@@ -17,6 +17,7 @@ def export(run: TestRun) -> str:
             "passed": run.passed_count,
             "failed": run.failed_count,
             "errors": run.error_count,
+            "skipped": run.skipped_count,
         },
         "results": [
             {
@@ -27,6 +28,13 @@ def export(run: TestRun) -> str:
                 "duration_ms": r.duration_ms,
                 "queries": r.queries,
                 "error_message": r.error_message,
+                "skip_reason": r.skip_reason,
+                "failure_file": r.failure_file,
+                "failure_line": r.failure_line,
+                "sub_results": [
+                    {"name": s.name, "status": s.status.value, "message": s.message}
+                    for s in r.sub_results
+                ],
             }
             for r in run.results
         ]

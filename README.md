@@ -84,7 +84,25 @@ todoo --cli -c odoo_web -t /my_module --export json
 todoo --cli -c odoo_web -t /my_module --export csv
 todoo --cli -c odoo_web -t /my_module --export html
 todoo --cli -c odoo_web -t /my_module --export pdf
+
+# Export to stdout (human-readable output goes to stderr)
+todoo --cli -c odoo_web -t /my_module --export json --output -
+
+# Use another Odoo config file in the container (e.g. one without Sentry)
+todoo --cli -c odoo_web -t /my_module --odoo-conf /etc/odoo/odoo-runner.conf
+
+# Parse a log produced by another runner instead of running Odoo
+./odoo-run.sh test my_module | todoo --parse-log - --export json --output -
 ```
+
+### Results
+
+Each test is `passed`, `failed`, `error` or `skipped`. A failed test keeps the file and line of the failing
+assertion. Hoot JS tests, which Odoo runs inside a single Python test (`WebSuite.test_unit_desktop`), are listed
+one by one as sub-results; a failed JS test fails its suite.
+
+The run fails when a test fails, when Odoo's own summary reports failures or errors, when Odoo exits with an
+error code, or when the log contains no test.
 
 ### CLI Options
 
@@ -100,6 +118,9 @@ todoo --cli -c odoo_web -t /my_module --export pdf
 | `--db-password` | Database password (default: `odoo`) |
 | `--http-port` | Odoo HTTP port (default: `8070`) |
 | `--export` | Export format: `json`, `csv`, `html`, `pdf` |
+| `-o, --output` | Export destination, `-` for stdout (default: `test_results.<format>`) |
+| `--parse-log` | Parse an existing Odoo test log (`-` for stdin) instead of running Odoo |
+| `--odoo-conf` | Odoo configuration file inside the container, passed with `-c` |
 | `-v, --verbose` | Show full Odoo logs |
 
 ### Web Interface Options

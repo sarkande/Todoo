@@ -10,6 +10,7 @@ class TestStatus(str, Enum):
     PASSED = "passed"
     FAILED = "failed"
     ERROR = "error"
+    SKIPPED = "skipped"
     RUNNING = "running"
 
 
@@ -30,8 +31,17 @@ class TestParams(BaseModel):
     db_password: str = "odoo"
     http_port: int = 8070
     with_coverage: bool = False
+    # Odoo configuration file passed with -c (e.g. a config without Sentry for test runs)
+    odoo_conf: Optional[str] = None
     debug: bool = False
     debug_port: int = 5678
+
+
+class SubResult(BaseModel):
+    """Result of one test run inside a Python test, such as a Hoot JS test."""
+    name: str
+    status: TestStatus
+    message: Optional[str] = None
 
 
 class TestResult(BaseModel):
@@ -48,6 +58,11 @@ class TestResult(BaseModel):
     # Track ERROR/WARNING logs during test execution (not test result markers)
     error_log_count: int = 0
     warning_log_count: int = 0
+    skip_reason: Optional[str] = None
+    # Location of the failing assertion: the frame of the test method in the traceback
+    failure_file: Optional[str] = None
+    failure_line: Optional[int] = None
+    sub_results: list[SubResult] = []
 
     @property
     def has_error_logs(self) -> bool:
@@ -77,6 +92,10 @@ class TestRun(BaseModel):
     @property
     def error_count(self) -> int:
         return sum(1 for r in self.results if r.status == TestStatus.ERROR)
+
+    @property
+    def skipped_count(self) -> int:
+        return sum(1 for r in self.results if r.status == TestStatus.SKIPPED)
 
     @property
     def total_count(self) -> int:

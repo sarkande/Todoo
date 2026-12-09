@@ -15,12 +15,14 @@ def export(run: TestRun) -> str:
             TestStatus.PASSED: "bg-green-100 text-green-800",
             TestStatus.FAILED: "bg-red-100 text-red-800",
             TestStatus.ERROR: "bg-orange-100 text-orange-800",
+            TestStatus.SKIPPED: "bg-gray-100 text-gray-600",
         }.get(r.status, "bg-gray-100")
 
         status_icon = {
             TestStatus.PASSED: "&#10003;",
             TestStatus.FAILED: "&#10007;",
             TestStatus.ERROR: "&#9888;",
+            TestStatus.SKIPPED: "&#9675;",
         }.get(r.status, "?")
 
         results_html += f"""
